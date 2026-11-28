@@ -1,0 +1,94 @@
+# XPBRO Backend Implementation
+
+## Scope
+
+This document records the implementation currently present in the .NET 10 solution. It intentionally excludes frontend features and database-only plans.
+
+## Technology and Project Structure
+
+- ASP.NET Core Web API in `XpBro.Api`.
+- PostgreSQL/Supabase accessed through Npgsql and parameterized ADO.NET SQL.
+- JWT bearer authentication and Google OAuth.
+- BCrypt.Net-Next password hashing.
+- Serilog console request logging.
+- Swagger in Development.
+- No Entity Framework, Dapper, ASP.NET Identity, or Supabase Auth.
+
+Project references are `Api -> RepoInterfaces and SupabaseRepo`, `SupabaseRepo -> RepoInterfaces`, and `RepoInterfaces -> Models`.
+
+## Models
+
+`XpBro.Models` contains:
+
+- `User`: ID, email, optional password hash, optional Google ID, names, email-confirmed flag, and active flag.
+- `RefreshToken`: ID, user ID, token value, expiry, revocation time, and replacement token.
+- `UserSession`: ID, user ID, refresh-token ID, IP address, user agent, creation/last-seen timestamps, and revocation time.
+- `Platform`: ID, name, slug, authentication type, active flag, and creation time.
+- `Game`: ID, platform ID, external game ID, name, image URL, JSON metadata, and timestamps.
+
+## Dependency Injection and Startup
+
+`Program.cs` registers controllers, Swagger, HTTP clients, `IHttpContextAccessor`, CORS, JWT bearer authentication, a temporary external cookie, Google authentication, authorization, Serilog, application services, repositories, and `AdminSeederService`. It applies CORS, authentication, authorization, and controller routing before running the startup admin seed.
+
+The DI configuration registers `IUserRepository` twice with the same `UserRepository` implementation; the effective resolution is still `UserRepository`.
+
+## Services
+
+- `PasswordService` hashes and verifies passwords with BCrypt work factor 12.
+- `JwtService` creates 15-minute HMAC-SHA256 JWTs with subject, email, and role claims.
+- `RefreshTokenService` generates a 64-byte cryptographically secure random value encoded as Base64.
+- `CurrentUserService` reads the current user ID and email from claims and reports authentication state.
+- `AdminSeederService` creates an admin from `SeedAdmin` configuration only when no admin exists.
+
+## Repository Layer
+
+All repositories open Npgsql connections using `ConnectionStrings:Db` and issue SQL against the `xpbro` schema.
+
+### UserRepository
+
+Implements lookup by ID/email, listing, creation, profile/status/email/password updates, email confirmation, deletion, and admin-existence checks using `xpbro.users`, `xpbro.user_roles`, and `xpbro.roles`.
+
+### RoleRepository
+
+Reads and assigns roles, removes roles, checks role membership, returns all roles, loads roles for multiple users in one query, and counts users in a role using `xpbro.roles` and `xpbro.user_roles`.
+
+### TokenRepository
+
+Stores, retrieves, revokes, replaces, bulk-revokes, and deletes expired refresh tokens in `xpbro.refresh_tokens`.
+
+### SessionRepository
+
+Creates, reads, updates, revokes, bulk-revokes, removes old revoked sessions, and revokes sessions by refresh-token ID in `xpbro.user_sessions`.
+
+### PlatformsRepository
+
+Lists platforms, finds a platform or ID by slug, reads a user's active external username, and upserts a user's external username in `xpbro.platforms` and `xpbro.user_platforms`.
+
+### GamesRepository
+
+Inserts a game into `xpbro.games` with JSONB metadata. The method currently throws `NotImplementedException` after a successful insert, so it is not a complete production-ready repository flow.
+
+## Controller Flows
+
+### Authentication
+
+`POST /api/auth/register` rejects an existing email, hashes the password, creates an unconfirmed active user, and assigns `User`.
+
+`POST /api/auth/login` requires an active, email-confirmed password user. It validates BCrypt credentials, loads roles, returns a JWT, stores a 30-day refresh token, creates a session containing IP/user-agent data, and sets the refresh cookie.
+
+`POST /api/auth/refresh` reads the cookie, rejects missing/revoked/expired tokens, creates a replacement token and session, revokes the old token/session, and returns a new JWT.
+
+Logout revokes the current token/session and deletes the cookie. Logout-all revokes every token and session for the current user. Google callback creates a missing active, email-confirmed user with the `User` role, then follows the JWT/refresh/session flow.
+
+### Account and Administration
+
+Authenticated account endpoints return the current profile, update names, change a password, list sessions, and revoke an owned session. Admin endpoints list/read/update/delete users, manage active status, manage roles, and reset passwords. Self-deletion, deletion of the last admin, and disabling an admin are blocked.
+
+### BoardGameGeek Integration
+
+Authenticated BGG endpoints store/read a username for the `bgg` platform and make an XML collection request to BoardGameGeek for a connection test. The controller reports API reachability, user existence, collection accessibility, and item counts; it does not import games.
+
+## Not Implemented
+
+Email verification, forgot/reset password flows, audit logging, background token/session cleanup, user-game collection APIs, game statistics APIs, platform synchronization, and frontend components are not implemented in the current code.
+

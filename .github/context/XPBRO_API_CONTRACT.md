@@ -1,0 +1,76 @@
+# XPBRO API Contract
+
+## Base Path
+
+All controller routes are rooted at `/api`. The actual host and scheme are supplied by the deployment configuration; this repository does not define a production base URL.
+
+## Authentication
+
+Use the JWT returned in the `accessToken` response property as a Bearer token. Refresh tokens are not returned in JSON; they are stored in the `refreshToken` HttpOnly, Secure, SameSite=None cookie with a 30-day expiry.
+
+JWT validation requires the configured issuer, audience, signature key, and lifetime. JWTs contain the user ID, email, and role claims.
+
+# Auth Controller
+
+Route: `/api/auth`
+
+| Method | Route | Authentication | Behavior |
+|---|---|---|---|
+| POST | `/register` | Anonymous | Creates an active, email-unconfirmed password user and assigns `User`. Returns 200 or 400 when the email already exists. |
+| POST | `/login` | Anonymous | Validates active, email-confirmed password credentials, creates a refresh token/session, sets the cookie, and returns `{ "accessToken": "..." }`. Returns 401 for invalid, inactive, unconfirmed, or passwordless users. |
+| POST | `/refresh` | Cookie | Validates and rotates the refresh token and returns `{ "accessToken": "..." }`. Returns 401 when the cookie/token is missing, revoked, expired, or unknown. |
+| POST | `/logout` | `[Authorize]` | Revokes the cookie token and its session, then removes the cookie. Returns 200. |
+| POST | `/logout-all` | `[Authorize]` | Revokes all current-user refresh tokens and sessions, then removes the cookie. Returns 200. |
+| GET | `/google/login` | Anonymous | Starts Google OAuth. |
+| GET | `/google/callback` | External cookie | Creates a missing Google user, issues JWT/refresh/session credentials, and redirects to `{Frontend:Url}/auth/callback?token=...`. |
+
+Email verification, forgot-password, and reset-password routes are not implemented.
+
+# Account Controller
+
+Route: `/api/account`; all routes require `[Authorize]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/me` | Returns the current user's ID, email, names, email-confirmed/active flags, and roles. |
+| PUT | `/profile` | Updates the current user's first and last names. |
+| PUT | `/change-password` | Verifies the current password and saves a new BCrypt hash. Returns 400 for Google-only accounts or an invalid current password. |
+| GET | `/sessions` | Returns current-user sessions ordered by last-seen time, including IP, user agent, timestamps, and active status. |
+| DELETE | `/sessions/{id}` | Revokes an owned session; returns 404 when missing and 403 when owned by another user. |
+
+# Users Controller
+
+Route: `/api/users`; all routes require `[Authorize(Roles = "Admin")]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/` | Lists users with roles. |
+| GET | `/{id}` | Returns one user with roles. |
+| PUT | `/{id}` | Updates email and first/last names; changing email marks it unconfirmed. |
+| PUT | `/{id}/enable` | Enables a user. |
+| PUT | `/{id}/disable` | Disables a non-admin user. |
+| GET | `/{id}/roles` | Returns the user's role names. |
+| POST | `/{id}/roles` | Assigns the role in the request body. |
+| DELETE | `/{id}/roles/{role}` | Removes the named role. |
+| PUT | `/{id}/reset-password` | Hashes and saves the supplied new password. |
+| DELETE | `/{id}` | Deletes a user unless it is the current user or the last admin. |
+
+# BGG Controller
+
+Route: `/api/bgg`; all routes require `[Authorize]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/connection-test` | Reads the user's stored `bgg` username and calls BoardGameGeek's XML collection endpoint. Returns reachability, user existence, collection accessibility, collection count, imported item count, and success status. |
+| PUT | `/username` | Saves the trimmed BGG username for the current user. An empty username returns 400. |
+| GET | `/profile` | Returns the stored BGG username. |
+
+The connection test does not import games into the database.
+
+## Common Status Codes
+
+Controller code uses 200 OK, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, and 404 Not Found as applicable. No controller currently documents or guarantees 201 Created, 409 Conflict, or a custom 500 response.
+
+## Database-Only Features
+
+The database setup script contains tables for email verification, password reset, audit logging, user collections, game statistics, and platform synchronization. No API contract for those features exists in the current controllers.

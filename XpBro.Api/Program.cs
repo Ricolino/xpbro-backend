@@ -6,7 +6,7 @@ using XpBro.Api;
 using XpBro.Api.Seeders;
 
 
-//TODO: Fix Login method (email/pass or google) in db for google
+//TODO: Fix "Login method" field (email/pass or google) in db for google
 //TODO: What is and where is Account Type - Standard in db
 //TODO: Add Azure Insights (with daily limit) maybe
 //TODO: Add try catch in program.cs with logging
@@ -18,6 +18,15 @@ using XpBro.Api.Seeders;
 //TODO: Add email notification system to backend and frontend
 //TODO: Add Cloudflare ddos and caching to frontend and backend - free
 //TODO: Add Azure Front Door to frontend and backend maybe???? - costs
+//TODO: Add something instead of NotImplementedException everywhere
+
+//TODO: Read platforms table and use it in static class for platform ids and names at startup
+
+//TODO: Add email boxes for xpbro.com (support, no-reply, admin etcd)
+
+//TODO: Add Email service for email notifications, verify email etc
+
+//TODO: 
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -33,6 +42,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddHttpClient();
 
 //
 // CORS
