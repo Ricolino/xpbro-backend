@@ -2,7 +2,7 @@
 
 Before modifying database-related code:
 
-- Consult the database schema in ../context/database-schema.sql.
+- Consult the authoritative database setup script in ../../XpBro.SupabaseRepo/Supabase-Initial-Setup.txt.
 - Respect existing table and column names.
 - Respect primary keys and foreign keys.
 - Check existing relationships before proposing changes.

@@ -1,272 +1,100 @@
-# XPBRO_MASTER_CONTEXT
+# XPBRO Master Context
 
-## Project Overview
+## Scope
 
-Backend:
-- .NET 10
-- ASP.NET Core 10
-- Npgsql
-- ADO.NET pur
-- JWT
-- Google OAuth
-- RBAC
-- PostgreSQL (Supabase)
+This document describes the current implementation in the `XpBro.Backend.slnx` solution. It does not describe a separate frontend or features that are only present in the database setup script.
 
-Frontend:
-- React 19
-- TypeScript
-- Vite
-- TanStack Query
-- React Router
-- Axios
+## Solution Architecture
 
-Nu folosim:
-- Entity Framework
-- Dapper
-- Supabase Auth
-- ASP.NET Identity
+The solution contains four .NET 10 projects:
 
-## Architecture
+- `XpBro.Models` contains plain models for users, authentication sessions and refresh tokens, platforms, and games.
+- `XpBro.RepoInterfaces` defines repository contracts and references `XpBro.Models`.
+- `XpBro.SupabaseRepo` implements the repository contracts with Npgsql and parameterized ADO.NET SQL against PostgreSQL/Supabase. It references `XpBro.Models` and `XpBro.RepoInterfaces`.
+- `XpBro.Api` is the ASP.NET Core Web API. It references the repository projects, configures authentication, authorization, CORS, Swagger, Serilog, HTTP clients, dependency injection, controllers, and startup admin seeding.
 
-React -> ASP.NET Core API -> Supabase PostgreSQL
+The runtime data path is `HTTP client -> ASP.NET Core API -> repository interface -> Npgsql -> PostgreSQL schema xpbro`. Entity Framework, Dapper, ASP.NET Identity, and Supabase Auth are not used by the projects.
 
-ASP.NET gestioneaza complet autentificarea.
-Supabase este folosit doar ca PostgreSQL administrat.
+## Runtime Configuration
+
+`XpBro.Api` reads the following configuration sections:
+
+- `ConnectionStrings:Db` for the PostgreSQL connection.
+- `Jwt:Issuer`, `Jwt:Audience`, and `Jwt:Key`; the access-token lifetime in the current service is 15 minutes.
+- `Google:ClientId`, `Google:ClientSecret`, and the Google callback path `/signin-google`.
+- `SeedAdmin:Email`, `SeedAdmin:Password`, `SeedAdmin:FirstName`, and `SeedAdmin:LastName` for the startup admin seed.
+- `Frontend:Url` for the Google callback redirect. This key is read by code but is not present in the checked-in appsettings files.
+
+Development Swagger is enabled only in the Development environment. CORS allows `http://localhost:5173`, `https://xpbro.com`, and `https://www.xpbro.com`.
+
+## Authentication and Authorization
+
+- Passwords are hashed and verified with BCrypt.Net-Next.
+- JWT bearer authentication validates issuer, audience, lifetime, and the symmetric signing key.
+- JWT claims contain the user ID (`sub`), email, and one role claim per assigned role.
+- Access tokens are generated for 15 minutes.
+- Refresh tokens are cryptographically generated, stored in `xpbro.refresh_tokens`, rotated on refresh, and sent in the `refreshToken` cookie.
+- The refresh cookie is HttpOnly, Secure, SameSite=None, and expires after 30 days.
+- Google OAuth uses a temporary `ExternalCookie`, then issues the same JWT and refresh-token flow.
+- `UsersController` requires the `Admin` role; `AccountController`, `AuthController` logout endpoints, and `BggController` require authentication where declared by their attributes.
+
+Login rejects missing users, inactive users, unconfirmed email addresses, users without a password hash, and invalid passwords. Registration creates an active, unconfirmed user and assigns the `User` role. A Google-created user is active, email-confirmed, and assigned the `User` role.
+
+## Controllers and Endpoints
+
+### AuthController (`/api/auth`)
+
+- `POST /register` creates a password user.
+- `POST /login` validates credentials and returns `{ "accessToken": "..." }`; it also creates a refresh token and session.
+- `POST /refresh` validates and rotates the refresh cookie token, creates a new session, and returns an access token.
+- `POST /logout` revokes the cookie token and its session.
+- `POST /logout-all` revokes all refresh tokens and sessions for the current user.
+- `GET /google/login` starts Google OAuth.
+- `GET /google/callback` processes Google claims, creates a missing user, sets the refresh cookie, and redirects to `{Frontend:Url}/auth/callback?token=...`.
+
+Email verification, forgot-password, and reset-password endpoints are not implemented.
+
+### AccountController (`/api/account`, authenticated)
+
+- `GET /me` returns the current profile and roles.
+- `PUT /profile` updates first and last names.
+- `PUT /change-password` verifies the current password and saves a new BCrypt hash. Google-only accounts cannot use this operation.
+- `GET /sessions` lists the current user's sessions and active status.
+- `DELETE /sessions/{id}` revokes a session after checking ownership.
+
+### UsersController (`/api/users`, Admin role required)
+
+Supports listing and retrieving users, updating email/profile fields, enabling/disabling users, assigning/removing roles, resetting passwords, listing a user's roles, and deleting users. An administrator cannot disable an admin, delete itself, or delete the last remaining admin.
+
+### BggController (`/api/bgg`, authenticated)
+
+- `GET /connection-test` loads the current user's BGG username, calls the BoardGameGeek XML collection endpoint, and reports reachability, user existence, collection accessibility, and item counts.
+- `PUT /username` stores the current user's BGG username in `xpbro.user_platforms` for the platform with slug `bgg`.
+- `GET /profile` returns the stored BGG username.
+
+## Services and Repositories
+
+Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, and `PlatformsRepository`.
+
+The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, and game insertion. `GamesRepository.Insert` executes the insert but currently throws `NotImplementedException` afterward; no game controller or complete games CRUD flow exists.
 
 ## Database Schema
 
-Schema: xpbro
+The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` and `citext` extensions, and these tables:
 
-Extensii:
-- pgcrypto
-- citext
+- `users`, `roles`, `user_roles`
+- `refresh_tokens`, `email_verification_tokens`, `password_reset_tokens`, `user_sessions`, `audit_logs`
+- `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
-### users
-- id uuid primary key
-- email citext unique not null
-- password_hash text
-- google_id varchar(255)
-- first_name varchar(100)
-- last_name varchar(100)
-- email_confirmed boolean
-- is_active boolean
-- created_at timestamptz
-- updated_at timestamptz
+The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, and games. Email-token, password-reset, audit, user-game, game-stats, and sync-log tables have no corresponding API flow in this solution.
 
-### roles
-- id serial primary key
-- name varchar(50) unique
-- description varchar(255)
-- created_at timestamptz
+## Startup Seeding
 
-Seed roles:
-- Admin
-- Manager
-- User
+At startup, `AdminSeederService` checks `AnyAdminsExist()`. If no admin exists, it creates one from the `SeedAdmin` configuration section, marks it active and email-confirmed, hashes the configured password, and assigns the `Admin` role. The code does not contain fixed credentials.
 
-### user_roles
-- user_id uuid
-- role_id int
-- assigned_at timestamptz
-- primary key(user_id, role_id)
+## Known Implementation Gaps
 
-### refresh_tokens
-- id uuid primary key
-- user_id uuid
-- token text unique
-- expires_at timestamptz
-- created_at timestamptz
-- revoked_at timestamptz
-- replaced_by_token text
-
-### email_verification_tokens
-- id uuid primary key
-- user_id uuid
-- token uuid unique
-- created_at timestamptz
-- expires_at timestamptz
-- used_at timestamptz
-
-### password_reset_tokens
-- id uuid primary key
-- user_id uuid
-- token uuid unique
-- created_at timestamptz
-- expires_at timestamptz
-- used_at timestamptz
-
-### user_sessions
-- id uuid primary key
-- user_id uuid
-- refresh_token_id uuid
-- ip_address varchar(100)
-- user_agent text
-- created_at timestamptz
-- last_seen_at timestamptz
-- revoked_at timestamptz
-
-### audit_logs
-- id bigint identity primary key
-- user_id uuid
-- action varchar(100)
-- entity varchar(100)
-- entity_id varchar(100)
-- details jsonb
-- created_at timestamptz
-
-## Authentication Rules
-
-Access Token:
-- JWT
-- 15 minute
-
-Refresh Token:
-- 30 zile
-- HttpOnly Cookie
-- Secure=true
-- SameSite=None
-
-Login blocat daca:
-- EmailConfirmed = false
-- IsActive = false
-
-Google OAuth:
-- creare automata utilizator
-- EmailConfirmed = true
-- rol implicit User
-
-## Repositories Implemented
-
-### UserRepository
-- GetById
-- GetByEmail
-- GetAll
-- Create
-- Update
-- UpdateEmail
-- UpdatePassword
-- ConfirmEmail
-- Enable
-- Disable
-- Delete
-- AnyAdminsExist
-
-### RoleRepository
-- GetRoles
-- GetRolesForUsers
-- HasRole
-- AssignRole
-- RemoveRole
-- GetAllRoles
-- CountUsersInRole
-
-### TokenRepository
-- Save
-- Get
-- Revoke
-- Replace
-- RevokeAll
-- DeleteExpired
-
-## Controllers
-
-### AuthController
-- POST /api/auth/register
-- POST /api/auth/login
-- POST /api/auth/refresh
-- POST /api/auth/logout
-- POST /api/auth/logout-all
-- GET /api/auth/google/login
-- GET /api/auth/google/callback
-
-Planned:
-- GET /api/auth/verify-email
-- POST /api/auth/forgot-password
-- POST /api/auth/reset-password
-
-### AccountController
-- GET /api/account/me
-- PUT /api/account/profile
-- PUT /api/account/change-password
-
-Planned:
-- GET /api/account/sessions
-- DELETE /api/account/sessions/{id}
-
-### UsersController (Admin only)
-- GET /api/users
-- GET /api/users/{id}
-- PUT /api/users/{id}
-- PUT /api/users/{id}/enable
-- PUT /api/users/{id}/disable
-- GET /api/users/{id}/roles
-- POST /api/users/{id}/roles
-- DELETE /api/users/{id}/roles/{role}
-- PUT /api/users/{id}/reset-password
-- DELETE /api/users/{id}
-
-## Admin Rules
-
-Admin poate:
-- Enable User
-- Disable User
-- Delete User
-- Edit User
-- Reset Password
-- Assign Roles
-- Remove Roles
-
-Restrictii:
-- Nu poate sterge ultimul Admin
-- Nu se poate sterge pe sine
-
-## Seeder
-
-IAdminSeeder + AdminSeeder
-
-La startup:
-- verifica AnyAdminsExist()
-- daca nu exista niciun Admin:
-  - creeaza admin@xpbro.com
-  - parola Admin123!
-  - EmailConfirmed=true
-  - IsActive=true
-  - atribuie rol Admin
-
-## Program.cs
-
-Configurat pentru:
-- JWT
-- Google OAuth
-- Swagger
-- CORS
-- Repository DI
-- Services DI
-- Admin Seeder
-
-CORS:
-- http://localhost:5173
-- https://app.xpbro.com
-
-## Future Work
-
-Backend:
-- SessionRepository
-- EmailVerificationRepository
-- PasswordResetRepository
-- EmailService
-- VerifyEmail
-- ForgotPassword
-- ResetPassword
-
-Frontend:
-- AuthContext
-- Axios Client
-- TanStack Query
-- Login
-- Register
-- Google Callback
-- ProtectedRoute
-- AdminRoute
-- Users Page
-- Admin Panel
+- Email verification and password recovery services/controllers are absent.
+- There is no background cleanup job invoking token or session `DeleteExpired` methods.
+- Game/platform catalog and user-game/statistics APIs are not implemented beyond the repository methods described above.
+- Application Insights, file logging, and frontend components are not configured by this repository.

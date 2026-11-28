@@ -19,3 +19,5 @@ Nu șterge fișiere Markdown fără să ceri confirmarea mea.
 La final, prezintă lista fișierelor actualizate și un rezumat al modificărilor.
 
 Scopul este ca documentația să reprezinte permanent starea reală a codului, nu o descriere istorică a proiectului.
+
+Totul trebuie sa fie in engleza. Nu folosi alta limba nicaieri.
