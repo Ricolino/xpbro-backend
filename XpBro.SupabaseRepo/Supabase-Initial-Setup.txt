@@ -547,6 +547,8 @@ CREATE INDEX IF NOT EXISTS idx_user_platforms_platform_id
 CREATE INDEX IF NOT EXISTS idx_user_platforms_external_user_id
     ON xpbro.user_platforms(external_user_id);
 
+CREATE UNIQUE INDEX ux_user_platforms_user_platform
+    ON xpbro.user_platforms(user_id, platform_id);
 
 -- GAMES
 

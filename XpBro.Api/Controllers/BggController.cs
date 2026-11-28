@@ -18,9 +18,9 @@ public sealed class BggController(
     ICurrentUserService currentUser,
     IPlatformsRepository platforms,
     ILogger<BggController> logger,
-    HttpClient httpClient) : ControllerBase
+    IHttpClientFactory httpClientFactory) : ControllerBase
 {
-    private readonly HttpClient _httpClient = httpClient;
+    private readonly HttpClient _httpClient = httpClientFactory.CreateClient();
 
     [HttpGet("connection-test")]
     public async Task<ActionResult<TestBggConnectionResponse>> TestConnection()
@@ -92,5 +92,56 @@ public sealed class BggController(
         }
 
         return Ok(response);
+    }
+
+    [HttpPut("username")]
+    public async Task<IActionResult> UpdateUsername([FromBody] UpdateBggUsernameRequest request)
+    {
+        Guid userId = currentUser.UserId();
+
+        User? user = await users.GetById(userId);
+
+        if (user == null)
+        {
+            return NotFound();
+        }
+
+        string username = request.Username.Trim();
+
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return BadRequest("Username is required.");
+        }
+
+        Guid bggPlatformId = await platforms.GetPlatformIdBySlug("bgg");
+
+        await platforms.SaveExternalUserName(
+            userId,
+            bggPlatformId,
+            username);
+
+        return NoContent();
+    }
+
+    [HttpGet("profile")]
+    public async Task<ActionResult<GetBggProfileResponse>> GetProfile()
+    {
+        Guid userId = currentUser.UserId();
+
+        User? user = await users.GetById(userId);
+
+        if (user == null)
+        {
+            return NotFound();
+        }
+
+        Guid platformId = await platforms.GetPlatformIdBySlug("bgg");
+
+        string username = await platforms.GetExternalUserName(userId, platformId);
+
+        return Ok(new GetBggProfileResponse
+        {
+            Username = username
+        });
     }
 }

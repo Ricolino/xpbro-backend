@@ -132,6 +132,45 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
         return result as string ?? string.Empty;
     }
 
+    public async Task SaveExternalUserName(Guid userId, Guid platformId, string externalUserName)
+    {
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+        """
+    insert into xpbro.user_platforms
+    (
+        user_id,
+        platform_id,
+        external_username,
+        is_active
+    )
+    values
+    (
+        @userId,
+        @platformId,
+        @externalUserName,
+        true
+    )
+    on conflict (user_id, platform_id)
+    do update set
+        external_username = excluded.external_username,
+        is_active = true
+    """;
+
+        command.Parameters.AddWithValue("userId", userId);
+
+        command.Parameters.AddWithValue("platformId", platformId);
+
+        command.Parameters.AddWithValue("externalUserName", externalUserName);
+
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static Platform MapPlatform(NpgsqlDataReader reader)
     {
         return new Platform

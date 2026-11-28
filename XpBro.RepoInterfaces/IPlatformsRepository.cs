@@ -11,4 +11,6 @@ public interface IPlatformsRepository
     Task<Guid> GetPlatformIdBySlug(string slug);
 
     Task<string> GetExternalUserName(Guid userId, Guid platformId);
+
+    Task SaveExternalUserName(Guid userId, Guid platformId, string externalUserName);
 }
