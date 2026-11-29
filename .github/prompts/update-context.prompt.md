@@ -1,23 +1,23 @@
 mode: agent
-description: Analizează întreaga soluție Visual Studio, inclusiv toate proiectele, folderele, clasele, interfețele, serviciile, dependențele și configurațiile.
+description: Analyze the entire Visual Studio solution, including all projects, folders, classes, interfaces, services, dependencies, and configurations.
 
-Compară implementarea actuală din cod cu fișierele Markdown de context existente în folderul .github și cu celelalte fișiere context.md din repository.
+Compare the current code implementation with the existing Markdown context files in the .github folder and with other context.md files in the repository.
 
-Actualizează documentația astfel încât să reflecte fidel implementarea actuală.
+Update the documentation so that it accurately reflects the current implementation.
 
-Cerințe:
+Requirements:
 
-Nu inventa funcționalități sau componente care nu există în cod.
-Identifică arhitectura reală a soluției și relațiile dintre proiecte.
-Actualizează descrierea responsabilităților fiecărui proiect.
-Documentează clasele, serviciile, interfețele și fluxurile importante.
-Identifică dependențele și integrarea dintre componente.
-Păstrează informațiile existente care sunt încă valabile.
-Elimină informațiile depășite sau incorecte.
-Nu modifica fișierele sursă, codul sau configurațiile proiectului.
-Nu șterge fișiere Markdown fără să ceri confirmarea mea.
-La final, prezintă lista fișierelor actualizate și un rezumat al modificărilor.
+Do not invent features or components that do not exist in the code.
+Identify the actual solution architecture and relationships between projects.
+Update the description of each project's responsibilities.
+Document important classes, services, interfaces, and flows.
+Identify dependencies and integration between components.
+Preserve existing information that is still valid.
+Remove outdated or incorrect information.
+Do not modify source files, code, or project configurations.
+Do not delete Markdown files without asking for confirmation.
+At the end, provide a list of updated files and a summary of the changes.
 
-Scopul este ca documentația să reprezinte permanent starea reală a codului, nu o descriere istorică a proiectului.
+The goal is for the documentation to continuously represent the actual state of the code, rather than a historical description of the project.
 
-Totul trebuie sa fie in engleza. Nu folosi alta limba nicaieri.
+Everything must be written in English. Do not use any other language anywhere.
