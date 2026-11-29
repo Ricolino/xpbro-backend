@@ -38,18 +38,33 @@ public sealed class SteamController(
             return NotFound();
         }
 
-        string steamId = await GetSteamId(userId);
+        Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
+        string steamId = await platforms.GetExternalUserName(userId, steamPlatformId);
+        (int importedGamesCount, DateTimeOffset? lastSyncAt) = await games.GetUserGamesStats(
+            userId,
+            steamPlatformId);
 
         if (string.IsNullOrWhiteSpace(steamId))
         {
-            return Ok(new GetSteamProfileResponse());
+            return Ok(new GetSteamProfileResponse
+            {
+                Configured = false,
+                ImportedGamesCount = importedGamesCount,
+                LastSyncAt = lastSyncAt
+            });
         }
 
         SteamPlayer? player = await GetPlayerAsync(steamId);
+        SteamOwnedGamesResponse? library = player is null
+            ? null
+            : await GetOwnedGamesAsync(steamId);
 
-        return Ok(player is null
-            ? new GetSteamProfileResponse { SteamId = steamId }
-            : ToProfileResponse(player));
+        return Ok(ToProfileResponse(
+            steamId,
+            player,
+            library?.GameCount ?? library?.Games?.Count ?? 0,
+            importedGamesCount,
+            lastSyncAt));
     }
 
     [HttpPut("steam-id")]
@@ -66,7 +81,7 @@ public sealed class SteamController(
 
         string steamId = request.SteamId.Trim();
 
-        if (string.IsNullOrWhiteSpace(steamId) || !ulong.TryParse(steamId, out _))
+        if (steamId.Length != 17 || !ulong.TryParse(steamId, out _))
         {
             return BadRequest("A valid Steam ID is required.");
         }
@@ -107,10 +122,17 @@ public sealed class SteamController(
 
         response.UserExists = true;
         response.ProfileAccessible = true;
+        response.PersonaName = player.PersonaName;
+        response.AvatarUrl = player.AvatarFull;
+        response.ProfileUrl = player.ProfileUrl;
+        response.Visibility = player.CommunityVisibilityState;
 
         SteamOwnedGamesResponse? library = await GetOwnedGamesAsync(steamId, response);
+        Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
+        (int importedGamesCount, _) = await games.GetUserGamesStats(userId, steamPlatformId);
+        response.ImportedGamesCount = importedGamesCount;
 
-        if (library is not null)
+        if (library?.Games is not null)
         {
             response.GamesCount = library.GameCount ?? library.Games?.Count ?? 0;
             response.Success = true;
@@ -150,15 +172,15 @@ public sealed class SteamController(
             .Where(game => game.AppId > 0 && !string.IsNullOrWhiteSpace(game.Name))
             .Select(ToGame)];
 
-        (int importedGamesCount, int totalGamesCount) = await games.SyncUserGames(
+        (_, int totalGamesCount) = await games.SyncUserGames(
             userId,
             steamPlatformId,
             steamGames);
 
         return Ok(new SyncSteamLibraryResponse
         {
-            GamesCount = totalGamesCount,
-            ImportedGamesCount = importedGamesCount,
+            GamesCount = library.GameCount ?? steamGames.Count,
+            ImportedGamesCount = totalGamesCount,
             LastSyncAt = DateTimeOffset.UtcNow
         });
     }
@@ -245,17 +267,25 @@ public sealed class SteamController(
         return null;
     }
 
-    private static GetSteamProfileResponse ToProfileResponse(SteamPlayer player)
+    private static GetSteamProfileResponse ToProfileResponse(
+        string steamId,
+        SteamPlayer? player,
+        int gamesCount,
+        int importedGamesCount,
+        DateTimeOffset? lastSyncAt)
     {
         return new GetSteamProfileResponse
         {
-            SteamId = player.SteamId,
-            PersonaName = player.PersonaName,
-            ProfileUrl = player.ProfileUrl,
-            Avatar = player.Avatar,
-            AvatarMedium = player.AvatarMedium,
-            AvatarFull = player.AvatarFull,
-            Visibility = player.CommunityVisibilityState
+            SteamId = steamId,
+            Configured = true,
+            Connected = player is not null,
+            GamesCount = gamesCount,
+            ImportedGamesCount = importedGamesCount,
+            LastSyncAt = lastSyncAt,
+            PersonaName = player?.PersonaName ?? string.Empty,
+            AvatarUrl = player?.AvatarFull ?? string.Empty,
+            ProfileUrl = player?.ProfileUrl ?? string.Empty,
+            Visibility = player?.CommunityVisibilityState ?? 0
         };
     }
 

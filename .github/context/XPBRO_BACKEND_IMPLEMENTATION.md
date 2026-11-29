@@ -24,7 +24,7 @@ Project references are `Api -> RepoInterfaces and SupabaseRepo`, `SupabaseRepo -
 - `RefreshToken`: ID, user ID, token value, expiry, revocation time, and replacement token.
 - `UserSession`: ID, user ID, refresh-token ID, IP address, user agent, creation/last-seen timestamps, and revocation time.
 - `Platform`: ID, name, slug, authentication type, active flag, and creation time.
-- `Game`: ID, platform ID, external game ID, name, image URL, JSON metadata, and timestamps.
+- `Game`: ID, platform ID, external game ID, name, image URL, JSON metadata, Steam playtime in minutes, and timestamps.
 
 ## Dependency Injection and Startup
 
@@ -66,7 +66,7 @@ Lists platforms, finds a platform or ID by slug, reads a user's active external 
 
 ### GamesRepository
 
-Inserts a game into `xpbro.games` with JSONB metadata. The method currently throws `NotImplementedException` after a successful insert, so it is not a complete production-ready repository flow.
+Inserts a game into `xpbro.games` with JSONB metadata. `SyncUserGames` transactionally upserts platform games, associates them with a user in `xpbro.user_games`, updates playtime, and returns newly associated and total counts. `GetUserGamesStats` returns the total imported count and the latest `user_games.updated_at` value for the user/platform pair. The direct `Insert` method still throws `NotImplementedException` after a successful insert.
 
 ## Controller Flows
 
@@ -88,7 +88,11 @@ Authenticated account endpoints return the current profile, update names, change
 
 Authenticated BGG endpoints store/read a username for the `bgg` platform and make an XML collection request to BoardGameGeek for a connection test. The controller reports API reachability, user existence, collection accessibility, and item counts; it does not import games.
 
+### Steam Integration
+
+`SteamController` uses the `steam` platform's stored external username as the SteamID64 and calls Steam Web API `GetPlayerSummaries` and `GetOwnedGames` through the configured `Steam:ApiKey`. Profile and connection-test responses expose Steam profile details when available. Library synchronization maps Steam games to `Game` records, stores Steam playtime in minutes, upserts `xpbro.games`, and associates the games with the current user in `xpbro.user_games`. The imported count is always the user's current total, not only the number inserted during the current request. The reported profile `lastSyncAt` is derived from the latest `user_games.updated_at` value.
+
 ## Not Implemented
 
-Email verification, forgot/reset password flows, audit logging, background token/session cleanup, user-game collection APIs, game statistics APIs, platform synchronization, and frontend components are not implemented in the current code.
+Email verification, forgot/reset password flows, audit logging, background token/session cleanup, game statistics APIs, platform synchronization-log APIs, and frontend components are not implemented in the current code. Steam game synchronization is implemented through `SteamController` and `GamesRepository`.
 

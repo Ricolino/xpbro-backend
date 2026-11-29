@@ -166,4 +166,42 @@ public sealed class GamesRepository(IConfiguration configuration) : IGamesReposi
 
         return (importedGamesCount, totalGamesCount);
     }
+
+    public async Task<(int TotalGamesCount, DateTimeOffset? LastSyncAt)> GetUserGamesStats(
+        Guid userId,
+        Guid platformId)
+    {
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+        """
+        select
+            count(*),
+            max(ug.updated_at)
+        from xpbro.user_games ug
+        inner join xpbro.games g on g.id = ug.game_id
+        where ug.user_id = @userId
+          and g.platform_id = @platformId
+        """;
+
+        command.Parameters.AddWithValue("userId", userId);
+        command.Parameters.AddWithValue("platformId", platformId);
+
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+
+        if (!await reader.ReadAsync())
+        {
+            return (0, null);
+        }
+
+        int totalGamesCount = Convert.ToInt32(reader.GetInt64(0));
+        DateTimeOffset? lastSyncAt = reader.IsDBNull(1)
+            ? null
+            : reader.GetFieldValue<DateTimeOffset>(1);
+
+        return (totalGamesCount, lastSyncAt);
+    }
 }

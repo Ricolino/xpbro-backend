@@ -13,4 +13,12 @@ public sealed record TestSteamConnectionResponse
     public int GamesCount { get; set; }
 
     public int ImportedGamesCount { get; set; }
+
+    public string PersonaName { get; set; } = string.Empty;
+
+    public string AvatarUrl { get; set; } = string.Empty;
+
+    public string ProfileUrl { get; set; } = string.Empty;
+
+    public int Visibility { get; set; }
 }

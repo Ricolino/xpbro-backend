@@ -10,4 +10,8 @@ public interface IGamesRepository
         Guid userId,
         Guid platformId,
         IReadOnlyCollection<Game> games);
+
+    Task<(int TotalGamesCount, DateTimeOffset? LastSyncAt)> GetUserGamesStats(
+        Guid userId,
+        Guid platformId);
 }

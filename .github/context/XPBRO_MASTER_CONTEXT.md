@@ -24,6 +24,7 @@ The runtime data path is `HTTP client -> ASP.NET Core API -> repository interfac
 - `Google:ClientId`, `Google:ClientSecret`, and the Google callback path `/signin-google`.
 - `SeedAdmin:Email`, `SeedAdmin:Password`, `SeedAdmin:FirstName`, and `SeedAdmin:LastName` for the startup admin seed.
 - `Frontend:Url` for the Google callback redirect. This key is read by code but is not present in the checked-in appsettings files.
+- `Steam:ApiKey` for Steam Web API profile and owned-games requests.
 
 Development Swagger is enabled only in the Development environment. CORS allows `http://localhost:5173`, `https://xpbro.com`, and `https://www.xpbro.com`.
 
@@ -72,11 +73,18 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 - `PUT /username` stores the current user's BGG username in `xpbro.user_platforms` for the platform with slug `bgg`.
 - `GET /profile` returns the stored BGG username.
 
+### SteamController (`/api/steam`, authenticated)
+
+- `GET /profile` returns Steam configuration/connection state, optional profile display data, the Steam library count, the total imported XPBRO count, and nullable last-sync activity.
+- `PUT /steam-id` validates and stores the current user's 17-digit SteamID64.
+- `GET /connection-test` checks Steam profile/library access and reports Steam and XPBRO library counts.
+- `POST /sync` upserts Steam games into `games` and associates them with the current user in `user_games`.
+
 ## Services and Repositories
 
 Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, and `PlatformsRepository`.
 
-The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, and game insertion. `GamesRepository.Insert` executes the insert but currently throws `NotImplementedException` afterward; no game controller or complete games CRUD flow exists.
+The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, basic game insertion, Steam library synchronization, and imported-library statistics. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
 
 ## Database Schema
 
@@ -86,7 +94,7 @@ The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` an
 - `refresh_tokens`, `email_verification_tokens`, `password_reset_tokens`, `user_sessions`, `audit_logs`
 - `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
-The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, and games. Email-token, password-reset, audit, user-game, game-stats, and sync-log tables have no corresponding API flow in this solution.
+The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through Steam synchronization. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
 
 ## Startup Seeding
 

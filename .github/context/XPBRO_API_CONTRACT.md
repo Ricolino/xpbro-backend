@@ -67,10 +67,25 @@ Route: `/api/bgg`; all routes require `[Authorize]`.
 
 The connection test does not import games into the database.
 
+# Steam Controller
+
+Route: `/api/steam`; all routes require `[Authorize]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/profile` | Returns the configured Steam ID, connection state, Steam profile details when available, the current Steam library count, the total number of imported Steam games in XPBRO, and the nullable latest library update timestamp. |
+| PUT | `/steam-id` | Saves a numeric 17-digit SteamID64 for the current user. An invalid or empty ID returns 400. |
+| GET | `/connection-test` | Calls Steam profile and owned-games APIs and returns API reachability, profile/user status, Steam library count, and the total imported Steam library count in XPBRO. Profile display fields may also be returned. |
+| POST | `/sync` | Fetches the public Steam library, upserts catalog games into `xpbro.games`, associates them with the current user in `xpbro.user_games`, and returns the Steam library count, total imported count, and sync timestamp. |
+
+Steam profile responses include `steamId`, `configured`, `connected`, `gamesCount`, `importedGamesCount`, and nullable `lastSyncAt`. They may also include `personaName`, `avatarUrl`, `profileUrl`, and `visibility`.
+
+For Steam responses, `gamesCount` is the current count reported by Steam, while `importedGamesCount` is the total number of that user's Steam games currently present in XPBRO. It is not limited to games newly inserted by the latest synchronization.
+
 ## Common Status Codes
 
 Controller code uses 200 OK, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, and 404 Not Found as applicable. No controller currently documents or guarantees 201 Created, 409 Conflict, or a custom 500 response.
 
 ## Database-Only Features
 
-The database setup script contains tables for email verification, password reset, audit logging, user collections, game statistics, and platform synchronization. No API contract for those features exists in the current controllers.
+The database setup script contains tables for email verification, password reset, audit logging, game statistics, and platform synchronization logs. No API contract for those features exists in the current controllers.
