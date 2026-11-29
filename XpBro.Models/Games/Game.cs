@@ -14,6 +14,8 @@ public class Game
 
     public string Metadata { get; set; } = "{}";
 
+    public int PlaytimeMinutes { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }
