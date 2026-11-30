@@ -626,6 +626,7 @@ INSERT INTO xpbro.platforms (name, slug, platform_type, auth_type)
 VALUES
     ('Steam', 'steam', 'digital', 'openid'),
     ('Epic Games', 'epic', 'digital', 'public'),
+    ('Xbox', 'xbox', 'digital', 'oauth2'),
     ('Board Game Arena', 'bga', 'board', 'manual'),
     ('BoardGameGeek', 'bgg', 'board', 'public')
 ON CONFLICT (slug) DO NOTHING;
@@ -635,7 +636,11 @@ SET platform_type = CASE
     WHEN slug IN ('bga', 'bgg') THEN 'board'
     ELSE 'digital'
 END
-WHERE slug IN ('steam', 'epic', 'bga', 'bgg');
+WHERE slug IN ('steam', 'epic', 'xbox', 'bga', 'bgg');
+
+UPDATE xpbro.platforms
+SET auth_type = 'oauth2'
+WHERE slug = 'xbox';
 
 -- =====================================================
 -- 8. NEWS

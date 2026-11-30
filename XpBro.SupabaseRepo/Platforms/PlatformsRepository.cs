@@ -173,6 +173,79 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
         await command.ExecuteNonQueryAsync();
     }
 
+    public async Task<string> GetExternalUserId(Guid userId, Guid platformId)
+    {
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+        """
+        select external_user_id
+        from xpbro.user_platforms
+        where user_id = @userId
+          and platform_id = @platformId
+          and is_active = true
+        """;
+
+        command.Parameters.AddWithValue("userId", userId);
+        command.Parameters.AddWithValue("platformId", platformId);
+
+        object? result = await command.ExecuteScalarAsync();
+
+        return result as string ?? string.Empty;
+    }
+
+    public async Task SaveExternalAccount(
+        Guid userId,
+        Guid platformId,
+        string externalUserId,
+        string externalUserName)
+    {
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+        """
+        insert into xpbro.user_platforms
+        (
+            user_id,
+            platform_id,
+            external_user_id,
+            external_username,
+            is_active,
+            updated_at
+        )
+        values
+        (
+            @userId,
+            @platformId,
+            @externalUserId,
+            @externalUserName,
+            true,
+            now()
+        )
+        on conflict (user_id, platform_id)
+        do update set
+            external_user_id = excluded.external_user_id,
+            external_username = excluded.external_username,
+            is_active = true,
+            updated_at = now()
+        """;
+
+        command.Parameters.AddWithValue("userId", userId);
+        command.Parameters.AddWithValue("platformId", platformId);
+        command.Parameters.AddWithValue("externalUserId", externalUserId);
+        command.Parameters.AddWithValue("externalUserName", externalUserName);
+
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static Platform MapPlatform(NpgsqlDataReader reader)
     {
         return new Platform

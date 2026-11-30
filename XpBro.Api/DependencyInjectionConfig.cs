@@ -23,6 +23,7 @@ public static class DependencyInjectionConfig
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtService, JwtService>();
+        services.AddScoped<IXboxOAuthService, XboxOAuthService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.Configure<NewsOptions>(configuration.GetSection(NewsOptions.SectionName));
 

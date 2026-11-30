@@ -29,6 +29,7 @@ The runtime data path is `HTTP client -> ASP.NET Core API -> repository interfac
 - `SeedAdmin:Email`, `SeedAdmin:Password`, `SeedAdmin:FirstName`, and `SeedAdmin:LastName` for the startup admin seed.
 - `Frontend:Url` for the Google callback redirect. This key is read by code but is not present in the checked-in appsettings files.
 - `Steam:ApiKey` for Steam Web API profile and owned-games requests.
+- `Xbox:ClientId`, `Xbox:ClientSecret`, and `Xbox:RedirectUri` for optional Microsoft/Xbox account linking. Configure the client secret outside source control and register the exact backend callback URI.
 - `News:PageSize` for the public News cursor page size; the default is 10.
 
 Development Swagger is enabled only in the Development environment. CORS allows `http://localhost:5173`, `https://xpbro.com`, and `https://www.xpbro.com`.
@@ -85,15 +86,22 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 - `GET /connection-test` checks Steam profile/library access and reports Steam and XPBRO library counts.
 - `POST /sync` upserts Steam games into `games` and associates them with the current user in `user_games`.
 
+### XboxController (`/api/xbox`)
+
+- `GET /profile` requires XPBRO authentication and returns the saved Gamertag plus configured/connected status.
+- `POST /connect` requires XPBRO authentication and returns a Microsoft authorization URL for optional Xbox account linking.
+- `GET /callback` validates the protected OAuth state and nonce, exchanges the authorization code for a short-lived Xbox profile lookup, and stores the authenticated account's Gamertag and XUID.
+- Xbox OAuth tokens are not persisted. The XUID is stored in `xpbro.user_platforms.external_user_id`; the Gamertag is stored in `external_username`.
+
 ### GamesController (`/api/games`, authenticated)
 
 - `GET /collection` returns the current user's owned games grouped by platform, including platform classification and aggregate total, board, and digital rankings. The user is always taken from the bearer-token identity.
 
 ## Services and Repositories
 
-Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, `NewsService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, `PlatformsRepository`, and `NewsRepository`.
+Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, `XboxOAuthService`, `NewsService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, `PlatformsRepository`, and `NewsRepository`.
 
-The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, basic game insertion, Steam library synchronization, imported-library statistics, owned-game projections, and aggregate collection rankings. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
+The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external identifiers/usernames, linked external-account upserts, basic game insertion, Steam library synchronization, imported-library statistics, owned-game projections, and aggregate collection rankings. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
 
 ## Database Schema
 
@@ -104,7 +112,7 @@ The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` an
 - `news_posts`; `users.last_read_news_id` stores the authenticated user's News read marker.
 - `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
-The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; the built-in Steam and Epic platforms are digital, while Board Game Arena and BoardGameGeek are board platforms. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through Steam synchronization and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
+The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; Steam, Epic Games, and Xbox are digital, while Board Game Arena and BoardGameGeek are board platforms. Xbox uses `oauth2` as its platform authentication type. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through external account linking, Steam synchronization, and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
 
 `XpBro.SupabaseRepo/Supabase-Initial-Setup.txt` creates the News schema and seeds 30 mixed announcement, release, and maintenance posts. The setup script is idempotent and is the only database script to run; no migration files or migration tooling are used.
 
@@ -117,4 +125,5 @@ At startup, `AdminSeederService` checks `AnyAdminsExist()`. If no admin exists, 
 - Email verification and password recovery services/controllers are absent.
 - There is no background cleanup job invoking token or session `DeleteExpired` methods.
 - Game catalog management, game statistics APIs, and platform synchronization-log APIs are not implemented beyond the repository methods described above; the owned-games collection endpoint is implemented.
+- Xbox account linking resolves and stores an authenticated user's XUID, but Xbox library synchronization is not implemented.
 - Application Insights, file logging, and frontend components are not configured by this repository.
