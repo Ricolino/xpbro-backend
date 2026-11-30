@@ -31,7 +31,7 @@ Project references are `Api -> RepoInterfaces and SupabaseRepo`, `SupabaseRepo -
 
 ## Dependency Injection and Startup
 
-`Program.cs` registers controllers, Swagger, HTTP clients, `IHttpContextAccessor`, CORS, JWT bearer authentication, a temporary external cookie, Google authentication, authorization, Serilog, application services, repositories, and `AdminSeederService`. It applies CORS, authentication, authorization, and controller routing before running the startup admin seed.
+`Program.cs` registers controllers, Swagger, HTTP clients, `IHttpContextAccessor`, data protection, CORS, JWT bearer authentication, a temporary external cookie, Google authentication, authorization, Serilog, application services, repositories, and `AdminSeederService`. Hosting lifecycle logs are restricted to warnings so OAuth callback query parameters are not written; Serilog request logs continue to record the path without its query string. The application applies CORS, authentication, authorization, and controller routing before running the startup admin seed.
 
 The DI configuration registers `IUserRepository` twice with the same `UserRepository` implementation; the effective resolution is still `UserRepository`.
 
@@ -42,6 +42,7 @@ The DI configuration registers `IUserRepository` twice with the same `UserReposi
 - `RefreshTokenService` generates a 64-byte cryptographically secure random value encoded as Base64.
 - `CurrentUserService` reads the current user ID and email from claims and reports authentication state.
 - `AdminSeederService` creates an admin from `SeedAdmin` configuration only when no admin exists.
+- `XboxOAuthService` creates a protected, PKCE-backed Microsoft authorization URL and exchanges the short-lived Microsoft/Xbox tokens to resolve the connected Xbox profile. Xbox Live request bodies preserve the API's PascalCase field names, and requests include the required contract-version header. Failed Xbox HTTP responses log the endpoint and status, and include only the numeric Xbox `XErr` code when the response provides one; raw response bodies and tokens are not logged.
 
 ## Repository Layer
 
@@ -65,7 +66,7 @@ Creates, reads, updates, revokes, bulk-revokes, removes old revoked sessions, an
 
 ### PlatformsRepository
 
-Lists platforms, finds a platform or ID by slug, reads a user's active external username, and upserts a user's external username in `xpbro.platforms` and `xpbro.user_platforms`.
+Lists platforms, finds a platform or ID by slug, reads a user's active external username and external ID, and upserts external usernames or linked external accounts in `xpbro.platforms` and `xpbro.user_platforms`.
 
 ### GamesRepository
 
@@ -95,6 +96,10 @@ Authenticated BGG endpoints store/read a username for the `bgg` platform and mak
 
 `SteamController` uses the `steam` platform's stored external username as the SteamID64 and calls Steam Web API `GetPlayerSummaries` and `GetOwnedGames` through the configured `Steam:ApiKey`. Profile and connection-test responses expose Steam profile details when available. Library synchronization maps Steam games to `Game` records, stores Steam playtime in minutes, upserts `xpbro.games`, and associates the games with the current user in `xpbro.user_games`. The imported count is always the user's current total, not only the number inserted during the current request. The reported profile `lastSyncAt` is derived from the latest `user_games.updated_at` value.
 
+### Xbox Account Linking
+
+The authenticated `POST /api/xbox/connect` endpoint starts an optional Microsoft authorization-code flow using the configured `Xbox:ClientId`, `Xbox:ClientSecret`, and `Xbox:RedirectUri`. OAuth state is protected with ASP.NET Core Data Protection, uses PKCE, and is bound to an HttpOnly nonce cookie. The callback exchanges the code for a short-lived Microsoft token, performs Xbox user authentication and XSTS authorization, and reads the signed-in user's profile from Xbox Live. It stores that profile's Gamertag in `external_username` and XUID in `external_user_id`. Microsoft/Xbox tokens are not persisted. This linking flow does not alter XPBRO's password or Google authentication.
+
 ### Owned Games Collection
 
 `GET /api/games/collection` uses `ICurrentUserService` to identify the authenticated user, loads owned games and aggregate rankings through `IGamesRepository`, and returns platforms ordered by stable slug with games ordered by external ID. Games are de-duplicated within each platform in the response. Ranking ties share a rank and the next rank is based on the number of users with a strictly larger collection.
@@ -105,5 +110,5 @@ Authenticated BGG endpoints store/read a username for the `bgg` platform and mak
 
 ## Not Implemented
 
-Email verification, forgot/reset password flows, audit logging, background token/session cleanup, game statistics APIs, platform synchronization-log APIs, and frontend components are not implemented in the current code. Steam game synchronization is implemented through `SteamController` and `GamesRepository`.
+Email verification, forgot/reset password flows, audit logging, background token/session cleanup, Xbox library synchronization, game statistics APIs, and platform synchronization-log APIs are not implemented in the current code. Steam game synchronization is implemented through `SteamController` and `GamesRepository`.
 

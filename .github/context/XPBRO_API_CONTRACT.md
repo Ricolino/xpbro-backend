@@ -82,6 +82,18 @@ Steam profile responses include `steamId`, `configured`, `connected`, `gamesCoun
 
 For Steam responses, `gamesCount` is the current count reported by Steam, while `importedGamesCount` is the total number of that user's Steam games currently present in XPBRO. It is not limited to games newly inserted by the latest synchronization.
 
+# Xbox Controller
+
+Route: `/api/xbox`.
+
+| Method | Route | Authentication | Behavior |
+|---|---|---|---|
+| GET | `/profile` | XPBRO bearer token | Returns `{ "gamertag": string, "configured": boolean, "connected": boolean }` for the current user. |
+| POST | `/connect` | XPBRO bearer token | Returns `{ "authorizationUrl": string }` and sets a short-lived HttpOnly nonce cookie. Returns 503 if Xbox OAuth configuration is missing. |
+| GET | `/callback` | Protected OAuth state and nonce cookie | Completes Microsoft/Xbox authorization, verifies the signed-in Xbox profile, saves its Gamertag and XUID, then redirects to `{Frontend:Url}/profile?xbox=connected`. Authorization denial redirects with `xbox=cancelled`; verification failures redirect with `xbox=error`. |
+
+The OAuth flow uses `Xbox:ClientId`, `Xbox:ClientSecret`, and `Xbox:RedirectUri`, the `XboxLive.signin` delegated scope, PKCE, and a 10-minute protected state. The user must explicitly authorize their Xbox account; XPBRO password/Google authentication remains unchanged. Microsoft and Xbox access tokens are discarded after the profile lookup. The Xbox XUID is stored in `xpbro.user_platforms.external_user_id`, and the verified Gamertag is stored in `external_username`. Xbox game-library lookup and synchronization are not implemented.
+
 # Games Controller
 
 Route: `/api/games`; all routes require `[Authorize]`.
