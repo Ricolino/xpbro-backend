@@ -4,6 +4,10 @@
 
 This document describes the current implementation in the `XpBro.Backend.slnx` solution. It does not describe a separate frontend or features that are only present in the database setup script.
 
+For frontend integration work, the sibling `xpbro-frontend` repository maintains
+`docs/ai-context/FRONTEND_BACKEND_INTEGRATION.md`. Keep that context aligned
+with verified API behavior whenever the backend contract changes.
+
 ## Solution Architecture
 
 The solution contains four .NET 10 projects:
