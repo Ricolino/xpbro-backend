@@ -23,8 +23,10 @@ Project references are `Api -> RepoInterfaces and SupabaseRepo`, `SupabaseRepo -
 - `User`: ID, email, optional password hash, optional Google ID, names, email-confirmed flag, and active flag.
 - `RefreshToken`: ID, user ID, token value, expiry, revocation time, and replacement token.
 - `UserSession`: ID, user ID, refresh-token ID, IP address, user agent, creation/last-seen timestamps, and revocation time.
-- `Platform`: ID, name, slug, authentication type, active flag, and creation time.
+- `Platform`: ID, name, slug, platform type (`board` or `digital`), authentication type, active flag, and creation time.
 - `Game`: ID, platform ID, external game ID, name, image URL, JSON metadata, Steam playtime in minutes, and timestamps.
+- `OwnedGame`: Projection containing a platform slug/name/type, external game ID, and game name for collection responses.
+- `CollectionRanking`: Aggregate rank and eligible participant count for one collection category.
 
 ## Dependency Injection and Startup
 
@@ -66,7 +68,7 @@ Lists platforms, finds a platform or ID by slug, reads a user's active external 
 
 ### GamesRepository
 
-Inserts a game into `xpbro.games` with JSONB metadata. `SyncUserGames` transactionally upserts platform games, associates them with a user in `xpbro.user_games`, updates playtime, and returns newly associated and total counts. `GetUserGamesStats` returns the total imported count and the latest `user_games.updated_at` value for the user/platform pair. The direct `Insert` method still throws `NotImplementedException` after a successful insert.
+Inserts a game into `xpbro.games` with JSONB metadata. `SyncUserGames` transactionally upserts platform games, associates them with a user in `xpbro.user_games`, updates playtime, and returns newly associated and total counts. `GetUserGamesStats` returns the total imported count and the latest `user_games.updated_at` value for the user/platform pair. `GetOwnedGames` returns the authenticated user's owned-game projection with platform classification. `GetCollectionRankings` calculates aggregate total, board, and digital competition ranks and eligible participant counts using collection-entry counts. The direct `Insert` method still throws `NotImplementedException` after a successful insert.
 
 ## Controller Flows
 
@@ -91,6 +93,10 @@ Authenticated BGG endpoints store/read a username for the `bgg` platform and mak
 ### Steam Integration
 
 `SteamController` uses the `steam` platform's stored external username as the SteamID64 and calls Steam Web API `GetPlayerSummaries` and `GetOwnedGames` through the configured `Steam:ApiKey`. Profile and connection-test responses expose Steam profile details when available. Library synchronization maps Steam games to `Game` records, stores Steam playtime in minutes, upserts `xpbro.games`, and associates the games with the current user in `xpbro.user_games`. The imported count is always the user's current total, not only the number inserted during the current request. The reported profile `lastSyncAt` is derived from the latest `user_games.updated_at` value.
+
+### Owned Games Collection
+
+`GET /api/games/collection` uses `ICurrentUserService` to identify the authenticated user, loads owned games and aggregate rankings through `IGamesRepository`, and returns platforms ordered by stable slug with games ordered by external ID. Games are de-duplicated within each platform in the response. Ranking ties share a rank and the next rank is based on the number of users with a strictly larger collection.
 
 ## Not Implemented
 

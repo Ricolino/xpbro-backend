@@ -14,4 +14,8 @@ public interface IGamesRepository
     Task<(int TotalGamesCount, DateTimeOffset? LastSyncAt)> GetUserGamesStats(
         Guid userId,
         Guid platformId);
+
+    Task<List<OwnedGame>> GetOwnedGames(Guid userId);
+
+    Task<IReadOnlyDictionary<string, CollectionRanking>> GetCollectionRankings(Guid userId);
 }

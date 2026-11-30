@@ -80,11 +80,15 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 - `GET /connection-test` checks Steam profile/library access and reports Steam and XPBRO library counts.
 - `POST /sync` upserts Steam games into `games` and associates them with the current user in `user_games`.
 
+### GamesController (`/api/games`, authenticated)
+
+- `GET /collection` returns the current user's owned games grouped by platform, including platform classification and aggregate total, board, and digital rankings. The user is always taken from the bearer-token identity.
+
 ## Services and Repositories
 
 Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, and `PlatformsRepository`.
 
-The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, basic game insertion, Steam library synchronization, and imported-library statistics. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
+The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, basic game insertion, Steam library synchronization, imported-library statistics, owned-game projections, and aggregate collection rankings. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
 
 ## Database Schema
 
@@ -94,7 +98,7 @@ The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` an
 - `refresh_tokens`, `email_verification_tokens`, `password_reset_tokens`, `user_sessions`, `audit_logs`
 - `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
-The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through Steam synchronization. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
+The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; the built-in Steam and Epic platforms are digital, while Board Game Arena and BoardGameGeek are board platforms. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through Steam synchronization and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
 
 ## Startup Seeding
 
@@ -104,5 +108,5 @@ At startup, `AdminSeederService` checks `AnyAdminsExist()`. If no admin exists, 
 
 - Email verification and password recovery services/controllers are absent.
 - There is no background cleanup job invoking token or session `DeleteExpired` methods.
-- Game/platform catalog and user-game/statistics APIs are not implemented beyond the repository methods described above.
+- Game catalog management, game statistics APIs, and platform synchronization-log APIs are not implemented beyond the repository methods described above; the owned-games collection endpoint is implemented.
 - Application Insights, file logging, and frontend components are not configured by this repository.

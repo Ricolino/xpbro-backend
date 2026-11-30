@@ -30,6 +30,7 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
             id,
             name,
             slug,
+            platform_type,
             auth_type,
             is_active,
             created_at
@@ -61,6 +62,7 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
             id,
             name,
             slug,
+            platform_type,
             auth_type,
             is_active,
             created_at
@@ -178,9 +180,10 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
             Id = reader.GetGuid(0),
             Name = reader.GetString(1),
             Slug = reader.GetString(2),
-            AuthType = reader.GetString(3),
-            IsActive = reader.GetBoolean(4),
-            CreatedAt = reader.GetFieldValue<DateTimeOffset>(5)
+            PlatformType = reader.GetString(3),
+            AuthType = reader.GetString(4),
+            IsActive = reader.GetBoolean(5),
+            CreatedAt = reader.GetFieldValue<DateTimeOffset>(6)
         };
     }
 }
