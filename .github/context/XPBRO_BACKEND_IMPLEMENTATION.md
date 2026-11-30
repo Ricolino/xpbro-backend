@@ -66,7 +66,7 @@ Creates, reads, updates, revokes, bulk-revokes, removes old revoked sessions, an
 
 ### PlatformsRepository
 
-Lists platforms, finds a platform or ID by slug, reads a user's active external username and external ID, and upserts external usernames or linked external accounts in `xpbro.platforms` and `xpbro.user_platforms`.
+Lists platforms, finds a platform or ID by slug, reads a user's active external username and external ID, looks up the user associated with an external ID, and upserts external usernames or linked external accounts in `xpbro.platforms` and `xpbro.user_platforms`.
 
 ### GamesRepository
 
@@ -94,7 +94,11 @@ Authenticated BGG endpoints store/read a username for the `bgg` platform and mak
 
 ### Steam Integration
 
-`SteamController` uses the `steam` platform's stored external username as the SteamID64 and calls Steam Web API `GetPlayerSummaries` and `GetOwnedGames` through the configured `Steam:ApiKey`. Profile and connection-test responses expose Steam profile details when available. Library synchronization maps Steam games to `Game` records, stores Steam playtime in minutes, upserts `xpbro.games`, and associates the games with the current user in `xpbro.user_games`. The imported count is always the user's current total, not only the number inserted during the current request. The reported profile `lastSyncAt` is derived from the latest `user_games.updated_at` value.
+`SteamOpenIdService` creates a protected state and nonce for Steam OpenID, validates the callback and freshness of the provider nonce, and verifies the assertion server-to-server with Steam's `check_authentication` endpoint. `SteamController` stores the verified SteamID64 in `external_user_id` and the profile name in `external_username`; the authenticated XPBRO account is taken from the protected state. The callback does not change XPBRO sign-in methods or persist Steam tokens. A unique platform/external-ID index prevents linking one Steam account to multiple XPBRO users.
+
+Legacy SteamID64 values stored only as an external username are not considered verified and must be linked again through Steam OpenID.
+
+The Steam profile and connection-test endpoints call Steam Web API `GetPlayerSummaries` and `GetOwnedGames` through the configured server-side `Steam:ApiKey`. Profile and connection-test responses expose Steam profile details when available. Library synchronization maps Steam games to `Game` records, stores Steam playtime in minutes, upserts `xpbro.games`, and associates the games with the current user in `xpbro.user_games`. The imported count is always the user's current total, not only the number inserted during the current request. The reported profile `lastSyncAt` is derived from the latest `user_games.updated_at` value.
 
 ### Xbox Account Linking
 

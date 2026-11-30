@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Primitives;
+using Npgsql;
 using XpBro.Api.Dtos;
 using XpBro.Api.Services;
 using XpBro.Models.Games;
@@ -19,10 +21,12 @@ public sealed class SteamController(
     ICurrentUserService currentUser,
     IPlatformsRepository platforms,
     IGamesRepository games,
+    ISteamOpenIdService steamOpenId,
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory,
     ILogger<SteamController> logger) : ControllerBase
 {
+    private const string NonceCookieName = ".XpBro.SteamConnectNonce";
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient();
     private readonly string _apiKey = configuration["Steam:ApiKey"] ?? string.Empty;
 
@@ -39,7 +43,7 @@ public sealed class SteamController(
         }
 
         Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
-        string steamId = await platforms.GetExternalUserName(userId, steamPlatformId);
+        string steamId = await GetSteamId(userId);
         (int importedGamesCount, DateTimeOffset? lastSyncAt) = await games.GetUserGamesStats(
             userId,
             steamPlatformId);
@@ -64,34 +68,147 @@ public sealed class SteamController(
             player,
             library?.GameCount ?? library?.Games?.Count ?? 0,
             importedGamesCount,
-            lastSyncAt));
+            lastSyncAt,
+            connected: true));
     }
 
-    [HttpPut("steam-id")]
-    public async Task<IActionResult> SaveSteamId([FromBody] SaveSteamIdRequest request)
+    [HttpPost("connect")]
+    public async Task<ActionResult<ConnectSteamResponse>> Connect()
     {
         Guid userId = currentUser.UserId();
-
         User? user = await users.GetById(userId);
 
-        if (user == null)
+        if (user is null)
         {
             return NotFound();
         }
 
-        string steamId = request.SteamId.Trim();
-
-        if (steamId.Length != 17 || !ulong.TryParse(steamId, out _))
+        if (!user.IsActive)
         {
-            return BadRequest("A valid Steam ID is required.");
+            return Forbid();
         }
 
-        Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
+        if (!steamOpenId.IsConfigured)
+        {
+            return StatusCode(
+                StatusCodes.Status503ServiceUnavailable,
+                "Steam account connection is not configured.");
+        }
 
-        await platforms.SaveExternalUserName(userId, steamPlatformId, steamId);
+        SteamAuthorizationRequest authorization = steamOpenId.CreateAuthorizationRequest(userId);
 
-        return NoContent();
+        Response.Cookies.Append(
+            NonceCookieName,
+            authorization.Nonce,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.None,
+                MaxAge = TimeSpan.FromMinutes(10),
+                Path = "/api/steam/callback"
+            });
+        Response.Headers.CacheControl = "no-store";
+
+        return Ok(new ConnectSteamResponse
+        {
+            AuthorizationUrl = authorization.Url
+        });
     }
+
+    #pragma warning disable S6932 // Steam OpenID uses provider-defined dotted query parameter names.
+    [AllowAnonymous]
+    [HttpGet("callback")]
+    public async Task<IActionResult> Callback(CancellationToken cancellationToken)
+    {
+        string state = Request.Query["state"].ToString();
+        string nonce = Request.Cookies[NonceCookieName] ?? string.Empty;
+        Response.Cookies.Delete(
+            NonceCookieName,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.None,
+                Path = "/api/steam/callback"
+            });
+
+        SteamAuthorizationState authorizationState;
+
+        try
+        {
+            authorizationState = steamOpenId.ValidateState(state, nonce);
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "Steam account connection returned invalid state.");
+            return RedirectToProfile("error");
+        }
+        if (Request.Query["openid.mode"] == "cancel")
+        {
+            return RedirectToProfile("cancelled");
+        }
+
+        try
+        {
+            Dictionary<string, string> openIdParameters = GetOpenIdParameters(Request.Query);
+            string steamId = await steamOpenId.CompleteAuthorization(
+                openIdParameters,
+                state,
+                cancellationToken);
+
+            User? user = await users.GetById(authorizationState.UserId);
+
+            if (user is null || !user.IsActive)
+            {
+                return RedirectToProfile("error");
+            }
+
+            Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
+            Guid? linkedUserId = await platforms.GetUserIdByExternalUserId(
+                steamPlatformId,
+                steamId);
+
+            if (linkedUserId.HasValue && linkedUserId.Value != user.Id)
+            {
+                return RedirectToProfile("already-linked");
+            }
+
+            SteamPlayer? player = await GetPlayerAsync(steamId);
+            try
+            {
+                await platforms.SaveExternalAccount(
+                    user.Id,
+                    steamPlatformId,
+                    steamId,
+                    player?.PersonaName ?? string.Empty);
+            }
+            catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Steam account is already linked to another XPBRO account.");
+                return RedirectToProfile("already-linked");
+            }
+
+            return RedirectToProfile("connected");
+        }
+        catch (InvalidOperationException exception)
+        {
+            logger.LogWarning(exception, "Steam account authorization could not be verified.");
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "Steam OpenID verification request failed.");
+        }
+        catch (TaskCanceledException exception)
+        {
+            logger.LogWarning(exception, "Steam OpenID verification request timed out.");
+        }
+
+        return RedirectToProfile("error");
+    }
+    #pragma warning restore S6932
 
     [HttpGet("connection-test")]
     public async Task<ActionResult<TestSteamConnectionResponse>> TestConnection()
@@ -188,7 +305,7 @@ public sealed class SteamController(
     private async Task<string> GetSteamId(Guid userId)
     {
         Guid steamPlatformId = await platforms.GetPlatformIdBySlug("steam");
-        return await platforms.GetExternalUserName(userId, steamPlatformId);
+        return await platforms.GetExternalUserId(userId, steamPlatformId);
     }
 
     private async Task<SteamPlayer?> GetPlayerAsync(
@@ -272,13 +389,14 @@ public sealed class SteamController(
         SteamPlayer? player,
         int gamesCount,
         int importedGamesCount,
-        DateTimeOffset? lastSyncAt)
+        DateTimeOffset? lastSyncAt,
+        bool connected)
     {
         return new GetSteamProfileResponse
         {
             SteamId = steamId,
             Configured = true,
-            Connected = player is not null,
+            Connected = connected,
             GamesCount = gamesCount,
             ImportedGamesCount = importedGamesCount,
             LastSyncAt = lastSyncAt,
@@ -287,6 +405,56 @@ public sealed class SteamController(
             ProfileUrl = player?.ProfileUrl ?? string.Empty,
             Visibility = player?.CommunityVisibilityState ?? 0
         };
+    }
+
+    private IActionResult RedirectToProfile(string status)
+    {
+        string? frontendUrl = configuration["Frontend:Url"];
+
+        if (!Uri.TryCreate(frontendUrl, UriKind.Absolute, out Uri? frontendUri))
+        {
+            logger.LogError("Frontend:Url is missing or invalid for the Steam callback.");
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+
+        bool isSecureOrigin = frontendUri.Scheme == Uri.UriSchemeHttps;
+        bool isLocalDevelopmentOrigin =
+            frontendUri.Scheme == Uri.UriSchemeHttp &&
+            frontendUri.Host == "localhost";
+
+        if (!isSecureOrigin && !isLocalDevelopmentOrigin)
+        {
+            logger.LogError("Frontend:Url is missing or invalid for the Steam callback.");
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+
+        Uri profileUri = new(
+            frontendUri,
+            $"profile?steam={Uri.EscapeDataString(status)}");
+
+        return Redirect(profileUri.ToString());
+    }
+
+    private static Dictionary<string, string> GetOpenIdParameters(IQueryCollection query)
+    {
+        Dictionary<string, string> parameters = new(StringComparer.Ordinal);
+
+        foreach (KeyValuePair<string, StringValues> parameter in query)
+        {
+            if (!parameter.Key.StartsWith("openid.", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (parameter.Value.Count != 1)
+            {
+                throw new InvalidOperationException("Steam returned duplicate OpenID parameters.");
+            }
+
+            parameters.Add(parameter.Key, parameter.Value.ToString());
+        }
+
+        return parameters;
     }
 
     private static Game ToGame(SteamOwnedGame steamGame)

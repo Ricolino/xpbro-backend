@@ -69,18 +69,23 @@ The connection test does not import games into the database.
 
 # Steam Controller
 
-Route: `/api/steam`; all routes require `[Authorize]`.
+Route: `/api/steam`.
 
 | Method | Route | Behavior |
 |---|---|---|
-| GET | `/profile` | Returns the configured Steam ID, connection state, Steam profile details when available, the current Steam library count, the total number of imported Steam games in XPBRO, and the nullable latest library update timestamp. |
-| PUT | `/steam-id` | Saves a numeric 17-digit SteamID64 for the current user. An invalid or empty ID returns 400. |
-| GET | `/connection-test` | Calls Steam profile and owned-games APIs and returns API reachability, profile/user status, Steam library count, and the total imported Steam library count in XPBRO. Profile display fields may also be returned. |
-| POST | `/sync` | Fetches the public Steam library, upserts catalog games into `xpbro.games`, associates them with the current user in `xpbro.user_games`, and returns the Steam library count, total imported count, and sync timestamp. |
+| GET | `/profile` | `[Authorize]`; returns the verified Steam link state, Steam profile details when available, the current Steam library count, the total number of imported Steam games in XPBRO, and the nullable latest library update timestamp. |
+| POST | `/connect` | `[Authorize]`; verifies the current active XPBRO user and returns `{ "authorizationUrl": "..." }`. Sets a short-lived HttpOnly nonce cookie. Returns 503 when `Steam:OpenIdReturnUrl` is missing or invalid. |
+| GET | `/callback` | Anonymous provider callback; validates the protected state, nonce cookie, signed Steam OpenID assertion, and Steam response with Steam's `check_authentication` endpoint. Saves the verified SteamID64 and profile name to the current user's platform link, then redirects to `{Frontend:Url}/profile?steam=connected`. Declines, already-linked Steam accounts, and verification failures redirect with `steam=cancelled`, `steam=already-linked`, and `steam=error`. |
+| GET | `/connection-test` | `[Authorize]`; calls Steam profile and owned-games APIs and returns API reachability, profile/user status, Steam library count, and the total imported Steam library count in XPBRO. Profile display fields may also be returned. |
+| POST | `/sync` | `[Authorize]`; fetches the public Steam library, upserts catalog games into `xpbro.games`, associates the games with the current user in `xpbro.user_games`, and returns the Steam library count, total imported count, and sync timestamp. |
 
 Steam profile responses include `steamId`, `configured`, `connected`, `gamesCount`, `importedGamesCount`, and nullable `lastSyncAt`. They may also include `personaName`, `avatarUrl`, `profileUrl`, and `visibility`.
 
-For Steam responses, `gamesCount` is the current count reported by Steam, while `importedGamesCount` is the total number of that user's Steam games currently present in XPBRO. It is not limited to games newly inserted by the latest synchronization.
+`connected` means Steam ownership was verified and linked to this XPBRO user; it does not depend on Steam Web API availability. The SteamID64 is stored in `xpbro.user_platforms.external_user_id`; profile name is stored in `external_username`. `gamesCount` is the current count reported by Steam, while `importedGamesCount` is the total number of that user's Steam games currently present in XPBRO. It is not limited to games newly inserted by the latest synchronization.
+
+Steam linking does not change XPBRO password or Google authentication and does not request or persist Steam access tokens. The callback URL is configured with `Steam:OpenIdReturnUrl`; use the exact backend URL ending in `/api/steam/callback` (HTTPS in production; HTTP localhost is permitted for development). The Steam Web API key remains server-side.
+
+The `xpbro.user_platforms(platform_id, external_user_id)` pair is unique for non-empty external IDs, preventing one platform account from being linked to multiple XPBRO users.
 
 # Xbox Controller
 
@@ -90,7 +95,7 @@ Route: `/api/xbox`.
 |---|---|---|---|
 | GET | `/profile` | XPBRO bearer token | Returns `{ "gamertag": string, "configured": boolean, "connected": boolean }` for the current user. |
 | POST | `/connect` | XPBRO bearer token | Returns `{ "authorizationUrl": string }` and sets a short-lived HttpOnly nonce cookie. Returns 503 if Xbox OAuth configuration is missing. |
-| GET | `/callback` | Protected OAuth state and nonce cookie | Completes Microsoft/Xbox authorization, verifies the signed-in Xbox profile, saves its Gamertag and XUID, then redirects to `{Frontend:Url}/profile?xbox=connected`. Authorization denial redirects with `xbox=cancelled`; verification failures redirect with `xbox=error`. |
+| GET | `/callback` | Protected OAuth state and nonce cookie | Completes Microsoft/Xbox authorization, verifies the signed-in Xbox profile, saves its Gamertag and XUID, then redirects to `{Frontend:Url}/profile?xbox=connected`. Authorization denial redirects with `xbox=cancelled`; an account linked to another XPBRO user redirects with `xbox=already-linked`; verification failures redirect with `xbox=error`. |
 
 The OAuth flow uses `Xbox:ClientId`, `Xbox:ClientSecret`, and `Xbox:RedirectUri`, the `XboxLive.signin` delegated scope, PKCE, and a 10-minute protected state. The user must explicitly authorize their Xbox account; XPBRO password/Google authentication remains unchanged. Microsoft and Xbox access tokens are discarded after the profile lookup. The Xbox XUID is stored in `xpbro.user_platforms.external_user_id`, and the verified Gamertag is stored in `external_username`. Xbox game-library lookup and synchronization are not implemented.
 

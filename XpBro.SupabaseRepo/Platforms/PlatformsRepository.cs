@@ -246,6 +246,31 @@ public sealed class PlatformsRepository(IConfiguration configuration) : IPlatfor
         await command.ExecuteNonQueryAsync();
     }
 
+    public async Task<Guid?> GetUserIdByExternalUserId(Guid platformId, string externalUserId)
+    {
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+        """
+        select user_id
+        from xpbro.user_platforms
+        where platform_id = @platformId
+          and external_user_id = @externalUserId
+        limit 1
+        """;
+
+        command.Parameters.AddWithValue("platformId", platformId);
+        command.Parameters.AddWithValue("externalUserId", externalUserId);
+
+        object? result = await command.ExecuteScalarAsync();
+
+        return result is Guid userId ? userId : null;
+    }
+
     private static Platform MapPlatform(NpgsqlDataReader reader)
     {
         return new Platform

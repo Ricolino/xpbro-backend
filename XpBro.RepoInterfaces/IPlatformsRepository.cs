@@ -21,4 +21,6 @@ public interface IPlatformsRepository
         Guid platformId,
         string externalUserId,
         string externalUserName);
+
+    Task<Guid?> GetUserIdByExternalUserId(Guid platformId, string externalUserId);
 }

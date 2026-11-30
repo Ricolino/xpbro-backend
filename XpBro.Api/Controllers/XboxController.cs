@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 using XpBro.Api.Dtos;
 using XpBro.Api.Services;
 using XpBro.Models.Users;
@@ -151,11 +152,21 @@ public sealed class XboxController(
 
             Guid xboxPlatformId = await platforms.GetPlatformIdBySlug("xbox");
 
-            await platforms.SaveExternalAccount(
-                user.Id,
-                xboxPlatformId,
-                xboxProfile.Xuid,
-                xboxProfile.Gamertag);
+            try
+            {
+                await platforms.SaveExternalAccount(
+                    user.Id,
+                    xboxPlatformId,
+                    xboxProfile.Xuid,
+                    xboxProfile.Gamertag);
+            }
+            catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Xbox account is already linked to another XPBRO account.");
+                return RedirectToProfile("already-linked");
+            }
 
             return RedirectToProfile("connected");
         }

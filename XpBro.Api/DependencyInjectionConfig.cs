@@ -24,6 +24,7 @@ public static class DependencyInjectionConfig
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IXboxOAuthService, XboxOAuthService>();
+        services.AddScoped<ISteamOpenIdService, SteamOpenIdService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.Configure<NewsOptions>(configuration.GetSection(NewsOptions.SectionName));
 

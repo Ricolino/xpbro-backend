@@ -29,6 +29,7 @@ The runtime data path is `HTTP client -> ASP.NET Core API -> repository interfac
 - `SeedAdmin:Email`, `SeedAdmin:Password`, `SeedAdmin:FirstName`, and `SeedAdmin:LastName` for the startup admin seed.
 - `Frontend:Url` for the Google callback redirect. This key is read by code but is not present in the checked-in appsettings files.
 - `Steam:ApiKey` for Steam Web API profile and owned-games requests.
+- `Steam:OpenIdReturnUrl` for Steam OpenID; configure the exact backend callback URL ending in `/api/steam/callback` (HTTPS except localhost development).
 - `Xbox:ClientId`, `Xbox:ClientSecret`, and `Xbox:RedirectUri` for optional Microsoft/Xbox account linking. Configure the client secret outside source control and register the exact backend callback URI.
 - `News:PageSize` for the public News cursor page size; the default is 10.
 
@@ -79,10 +80,11 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 - `PUT /username` stores the current user's BGG username in `xpbro.user_platforms` for the platform with slug `bgg`.
 - `GET /profile` returns the stored BGG username.
 
-### SteamController (`/api/steam`, authenticated)
+### SteamController (`/api/steam`)
 
 - `GET /profile` returns Steam configuration/connection state, optional profile display data, the Steam library count, the total imported XPBRO count, and nullable last-sync activity.
-- `PUT /steam-id` validates and stores the current user's 17-digit SteamID64.
+- `POST /connect` starts Steam OpenID account linking for the current active XPBRO user.
+- `GET /callback` validates Steam's signed OpenID assertion and associates the verified SteamID64 with the user carried in protected state. It redirects to the frontend profile and does not change XPBRO authentication.
 - `GET /connection-test` checks Steam profile/library access and reports Steam and XPBRO library counts.
 - `POST /sync` upserts Steam games into `games` and associates them with the current user in `user_games`.
 
@@ -99,7 +101,7 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 
 ## Services and Repositories
 
-Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, `XboxOAuthService`, `NewsService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, `PlatformsRepository`, and `NewsRepository`.
+Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, `XboxOAuthService`, `SteamOpenIdService`, `NewsService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, `PlatformsRepository`, and `NewsRepository`.
 
 The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external identifiers/usernames, linked external-account upserts, basic game insertion, Steam library synchronization, imported-library statistics, owned-game projections, and aggregate collection rankings. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
 
@@ -112,7 +114,7 @@ The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` an
 - `news_posts`; `users.last_read_news_id` stores the authenticated user's News read marker.
 - `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
-The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; Steam, Epic Games, and Xbox are digital, while Board Game Arena and BoardGameGeek are board platforms. Xbox uses `oauth2` as its platform authentication type. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through external account linking, Steam synchronization, and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
+The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; Steam, Epic Games, and Xbox are digital, while Board Game Arena and BoardGameGeek are board platforms. Xbox uses `oauth2` and Steam uses `openid` as their platform authentication types. A unique index prevents linking one external account to multiple XPBRO users on the same platform. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through external account linking, Steam synchronization, and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
 
 `XpBro.SupabaseRepo/Supabase-Initial-Setup.txt` creates the News schema and seeds 30 mixed announcement, release, and maintenance posts. The setup script is idempotent and is the only database script to run; no migration files or migration tooling are used.
 
