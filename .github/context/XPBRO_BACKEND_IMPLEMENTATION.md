@@ -8,6 +8,7 @@ This document records the implementation currently present in the .NET 10 soluti
 
 - ASP.NET Core Web API in `XpBro.Api`.
 - PostgreSQL/Supabase accessed through Npgsql and parameterized ADO.NET SQL.
+- News uses the same Npgsql repository pattern; no ORM is used.
 - JWT bearer authentication and Google OAuth.
 - BCrypt.Net-Next password hashing.
 - Serilog console request logging.
@@ -97,6 +98,10 @@ Authenticated BGG endpoints store/read a username for the `bgg` platform and mak
 ### Owned Games Collection
 
 `GET /api/games/collection` uses `ICurrentUserService` to identify the authenticated user, loads owned games and aggregate rankings through `IGamesRepository`, and returns platforms ordered by stable slug with games ordered by external ID. Games are de-duplicated within each platform in the response. Ranking ties share a rank and the next rank is based on the number of users with a strictly larger collection.
+
+### News
+
+`NewsRepository` uses parameterized Npgsql SQL against `xpbro.news_posts`. Published listing uses keyset/cursor predicates over publication time and ID, never `OFFSET`; the `is_pinned` database column is retained but is not used for ordering. `NewsService` treats a null `users.last_read_news_id` as zero unread items and updates it to the latest published news ID for mark-all-read. News admin routes require the `Admin` role.
 
 ## Not Implemented
 

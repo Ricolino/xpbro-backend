@@ -8,3 +8,4 @@ Before modifying database-related code:
 - Check existing relationships before proposing changes.
 - Do not invent tables, columns or stored procedures.
 - Keep database access code consistent with the actual schema.
+- Do not create migration files or use migration tooling. Add database changes as idempotent SQL to `../../XpBro.SupabaseRepo/Supabase-Initial-Setup.txt`.

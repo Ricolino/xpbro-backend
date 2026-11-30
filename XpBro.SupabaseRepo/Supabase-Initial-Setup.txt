@@ -49,6 +49,8 @@ create table if not exists xpbro.users
     is_active boolean not null
         default true,
 
+    last_read_news_id bigint,
+
     created_at timestamptz not null
         default now(),
 
@@ -539,7 +541,7 @@ CREATE TABLE IF NOT EXISTS xpbro.platform_sync_logs (
             'stats',
             'achievements',
             'profile'
-        }),
+        )),
 
     CONSTRAINT platform_sync_logs_non_negative_check
         CHECK (
@@ -571,7 +573,7 @@ CREATE INDEX IF NOT EXISTS idx_user_platforms_platform_id
 CREATE INDEX IF NOT EXISTS idx_user_platforms_external_user_id
     ON xpbro.user_platforms(external_user_id);
 
-CREATE UNIQUE INDEX ux_user_platforms_user_platform
+CREATE UNIQUE INDEX IF NOT EXISTS ux_user_platforms_user_platform
     ON xpbro.user_platforms(user_id, platform_id);
 
 -- GAMES
@@ -634,6 +636,71 @@ SET platform_type = CASE
     ELSE 'digital'
 END
 WHERE slug IN ('steam', 'epic', 'bga', 'bgg');
+
+-- =====================================================
+-- 8. NEWS
+-- =====================================================
+
+ALTER TABLE IF EXISTS xpbro.users
+    ADD COLUMN IF NOT EXISTS last_read_news_id BIGINT;
+
+CREATE TABLE IF NOT EXISTS xpbro.news_posts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    slug VARCHAR(200) NOT NULL UNIQUE,
+    title VARCHAR(300) NOT NULL,
+    excerpt VARCHAR(1000) NOT NULL,
+    body_html TEXT NOT NULL,
+    cover_image_url VARCHAR(1000),
+    type VARCHAR(30) NOT NULL,
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    is_published BOOLEAN NOT NULL DEFAULT FALSE,
+    published_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT news_posts_type_check CHECK (type IN ('announcement', 'release', 'maintenance')),
+    CONSTRAINT news_posts_published_at_check CHECK (NOT is_published OR published_at IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_news_posts_public_order
+    ON xpbro.news_posts(is_published, is_pinned DESC, published_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_news_posts_published_id
+    ON xpbro.news_posts(is_published, id);
+
+INSERT INTO xpbro.news_posts
+    (slug, title, excerpt, body_html, type, is_pinned, is_published, published_at)
+VALUES
+    ('xpbro-news-01', 'Welcome to XPBRO News', 'A new place for XPBRO announcements.', '<p>Welcome to XPBRO News.</p>', 'announcement', TRUE, TRUE, '2026-01-01T10:00:00Z'),
+    ('xpbro-news-02', 'Community feedback roundup', 'The latest community feedback is now available.', '<p>Thank you for your feedback.</p>', 'announcement', FALSE, TRUE, '2026-01-02T10:00:00Z'),
+    ('xpbro-news-03', 'Winter maintenance window', 'Scheduled platform maintenance is planned.', '<p>Some services may be briefly unavailable.</p>', 'maintenance', TRUE, TRUE, '2026-01-03T10:00:00Z'),
+    ('xpbro-news-04', 'Collection dashboard release', 'The collection dashboard is now faster.', '<p>The improved dashboard is available.</p>', 'release', FALSE, TRUE, '2026-01-04T10:00:00Z'),
+    ('xpbro-news-05', 'New platform filters', 'Filter collections by platform type.', '<p>Use the new platform filters.</p>', 'release', FALSE, TRUE, '2026-01-05T10:00:00Z'),
+    ('xpbro-news-06', 'Database maintenance', 'Routine database maintenance is scheduled.', '<p>No action is required.</p>', 'maintenance', FALSE, TRUE, '2026-01-06T10:00:00Z'),
+    ('xpbro-news-07', 'XPBRO year in review', 'A look back at XPBRO milestones.', '<p>Thank you to the community.</p>', 'announcement', FALSE, TRUE, '2026-01-07T10:00:00Z'),
+    ('xpbro-news-08', 'Faster Steam synchronization', 'Large Steam libraries sync more efficiently.', '<p>Synchronization has been optimized.</p>', 'release', FALSE, TRUE, '2026-01-08T10:00:00Z'),
+    ('xpbro-news-09', 'API maintenance notice', 'Routine API infrastructure maintenance.', '<p>The maintenance should be transparent.</p>', 'maintenance', FALSE, TRUE, '2026-01-09T10:00:00Z'),
+    ('xpbro-news-10', 'Profile improvements', 'Account profile information is clearer.', '<p>Profile presentation has improved.</p>', 'release', FALSE, TRUE, '2026-01-10T10:00:00Z'),
+    ('xpbro-news-11', 'A new year for XPBRO', 'We continue investing in collections.', '<p>More improvements are on the way.</p>', 'announcement', TRUE, TRUE, '2026-01-11T10:00:00Z'),
+    ('xpbro-news-12', 'Search index maintenance', 'Search indexes will be refreshed.', '<p>Search may be slower briefly.</p>', 'maintenance', FALSE, TRUE, '2026-01-12T10:00:00Z'),
+    ('xpbro-news-13', 'Improved game images', 'Image loading fallback is more reliable.', '<p>Images should load consistently.</p>', 'release', FALSE, TRUE, '2026-01-13T10:00:00Z'),
+    ('xpbro-news-14', 'Support hours update', 'Support availability has been updated.', '<p>Check the latest support hours.</p>', 'announcement', FALSE, TRUE, '2026-01-14T10:00:00Z'),
+    ('xpbro-news-15', 'Database index refresh', 'Common collection queries are optimized.', '<p>This is routine backend maintenance.</p>', 'maintenance', FALSE, TRUE, '2026-01-15T10:00:00Z'),
+    ('xpbro-news-16', 'Steam library statistics', 'Steam profiles show more statistics.', '<p>Open your Steam profile to view them.</p>', 'release', FALSE, TRUE, '2026-01-16T10:00:00Z'),
+    ('xpbro-news-17', 'Community champions', 'We highlight helpful XPBRO members.', '<p>Thank you to our contributors.</p>', 'announcement', FALSE, TRUE, '2026-01-17T10:00:00Z'),
+    ('xpbro-news-18', 'Authentication maintenance', 'Authentication configuration will be updated.', '<p>Existing sessions should remain active.</p>', 'maintenance', FALSE, TRUE, '2026-01-18T10:00:00Z'),
+    ('xpbro-news-19', 'Collection rankings release', 'Collection ranking calculations are available.', '<p>Compare your collection with the community.</p>', 'release', FALSE, TRUE, '2026-01-19T10:00:00Z'),
+    ('xpbro-news-20', 'XPBRO roadmap update', 'The next product priorities are available.', '<p>Progress will be shared through News.</p>', 'announcement', TRUE, TRUE, '2026-01-20T10:00:00Z'),
+    ('xpbro-news-21', 'CDN maintenance', 'Image delivery infrastructure maintenance.', '<p>Fallback image delivery may be used.</p>', 'maintenance', FALSE, TRUE, '2026-01-21T10:00:00Z'),
+    ('xpbro-news-22', 'BGG profile improvements', 'BGG connectivity reports clearer statuses.', '<p>Connection diagnostics are easier to read.</p>', 'release', FALSE, TRUE, '2026-01-22T10:00:00Z'),
+    ('xpbro-news-23', 'Data quality initiative', 'Catalog data quality improvements begin.', '<p>Improvements will roll out gradually.</p>', 'announcement', FALSE, TRUE, '2026-01-23T10:00:00Z'),
+    ('xpbro-news-24', 'Weekly maintenance window', 'Routine weekly maintenance is scheduled.', '<p>Most users will not notice interruption.</p>', 'maintenance', FALSE, TRUE, '2026-01-24T10:00:00Z'),
+    ('xpbro-news-25', 'Responsive dashboard release', 'The dashboard works better on small screens.', '<p>Try the dashboard on your device.</p>', 'release', FALSE, TRUE, '2026-01-25T10:00:00Z'),
+    ('xpbro-news-26', 'Privacy and account reminder', 'Review your account settings securely.', '<p>XPBRO never asks for your password by email.</p>', 'announcement', FALSE, TRUE, '2026-01-26T10:00:00Z'),
+    ('xpbro-news-27', 'Backup maintenance', 'Database backup jobs will be validated.', '<p>Backups remain available during the operation.</p>', 'maintenance', FALSE, TRUE, '2026-01-27T10:00:00Z'),
+    ('xpbro-news-28', 'Faster collection loading', 'Large collections now load sooner.', '<p>Collection loading has been optimized.</p>', 'release', FALSE, TRUE, '2026-01-28T10:00:00Z'),
+    ('xpbro-news-29', 'February community update', 'The latest XPBRO development highlights.', '<p>More improvements are on the way.</p>', 'announcement', FALSE, TRUE, '2026-01-29T10:00:00Z'),
+    ('xpbro-news-30', 'Network maintenance notice', 'Network infrastructure maintenance is planned.', '<p>The service will be monitored throughout.</p>', 'maintenance', FALSE, TRUE, '2026-01-30T10:00:00Z')
+ON CONFLICT (slug) DO NOTHING;
 
 
 

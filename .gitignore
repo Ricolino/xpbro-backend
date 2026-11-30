@@ -35,9 +35,6 @@ Thumbs.db
 appsettings.Development.json
 appsettings.Local.json
 
-## Entity Framework
-Migrations/
-
 ## Azure
 *.azurePubxml
 *.pubxml

@@ -28,7 +28,6 @@
   <ItemGroup>
     <Folder Include="Authorization\" />
     <Folder Include="Helpers\" />
-    <Folder Include="Infrastructure\" />
     <Folder Include="Models\" />
   </ItemGroup>
 

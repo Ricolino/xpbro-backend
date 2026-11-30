@@ -10,7 +10,7 @@ The solution contains four .NET 10 projects:
 
 - `XpBro.Models` contains plain models for users, authentication sessions and refresh tokens, platforms, and games.
 - `XpBro.RepoInterfaces` defines repository contracts and references `XpBro.Models`.
-- `XpBro.SupabaseRepo` implements the repository contracts with Npgsql and parameterized ADO.NET SQL against PostgreSQL/Supabase. It references `XpBro.Models` and `XpBro.RepoInterfaces`.
+- `XpBro.SupabaseRepo` implements the repository contracts with Npgsql and parameterized ADO.NET SQL against PostgreSQL/Supabase, including News. It references `XpBro.Models` and `XpBro.RepoInterfaces`.
 - `XpBro.Api` is the ASP.NET Core Web API. It references the repository projects, configures authentication, authorization, CORS, Swagger, Serilog, HTTP clients, dependency injection, controllers, and startup admin seeding.
 
 The runtime data path is `HTTP client -> ASP.NET Core API -> repository interface -> Npgsql -> PostgreSQL schema xpbro`. Entity Framework, Dapper, ASP.NET Identity, and Supabase Auth are not used by the projects.
@@ -25,6 +25,7 @@ The runtime data path is `HTTP client -> ASP.NET Core API -> repository interfac
 - `SeedAdmin:Email`, `SeedAdmin:Password`, `SeedAdmin:FirstName`, and `SeedAdmin:LastName` for the startup admin seed.
 - `Frontend:Url` for the Google callback redirect. This key is read by code but is not present in the checked-in appsettings files.
 - `Steam:ApiKey` for Steam Web API profile and owned-games requests.
+- `News:PageSize` for the public News cursor page size; the default is 10.
 
 Development Swagger is enabled only in the Development environment. CORS allows `http://localhost:5173`, `https://xpbro.com`, and `https://www.xpbro.com`.
 
@@ -86,7 +87,7 @@ Supports listing and retrieving users, updating email/profile fields, enabling/d
 
 ## Services and Repositories
 
-Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, and `PlatformsRepository`.
+Registered API services are `PasswordService`, `RefreshTokenService`, `CurrentUserService`, `JwtService`, `NewsService`, and `AdminSeederService`. Repositories are `UserRepository`, `RoleRepository`, `TokenRepository`, `SessionRepository`, `GamesRepository`, `PlatformsRepository`, and `NewsRepository`.
 
 The repository contracts expose user CRUD/status/email operations, role assignment and lookup, refresh-token lifecycle operations, session lifecycle operations, platform lookup and external usernames, basic game insertion, Steam library synchronization, imported-library statistics, owned-game projections, and aggregate collection rankings. `GamesRepository.Insert` still throws `NotImplementedException` after a successful direct insert; Steam synchronization uses the transactional `SyncUserGames` flow instead.
 
@@ -96,9 +97,12 @@ The checked-in setup script creates the `xpbro` PostgreSQL schema, `pgcrypto` an
 
 - `users`, `roles`, `user_roles`
 - `refresh_tokens`, `email_verification_tokens`, `password_reset_tokens`, `user_sessions`, `audit_logs`
+- `news_posts`; `users.last_read_news_id` stores the authenticated user's News read marker.
 - `platforms`, `user_platforms`, `games`, `user_games`, `game_stats`, `platform_sync_logs`
 
 The script seeds the `Admin`, `Manager`, and `User` role definitions and platform records. Platforms have a constrained `platform_type` value of `board` or `digital`; the built-in Steam and Epic platforms are digital, while Board Game Arena and BoardGameGeek are board platforms. The API currently uses users, roles, user roles, refresh tokens, sessions, platforms, user platforms, games, and user-game records through Steam synchronization and the owned-games collection endpoint. Email-token, password-reset, audit, game-stats, and sync-log tables have no corresponding API flow in this solution.
+
+`XpBro.SupabaseRepo/Supabase-Initial-Setup.txt` creates the News schema and seeds 30 mixed announcement, release, and maintenance posts. The setup script is idempotent and is the only database script to run; no migration files or migration tooling are used.
 
 ## Startup Seeding
 
