@@ -5,3 +5,6 @@
 - Update `.github/context/XPBRO_API_CONTRACT.md`, `.github/context/XPBRO_BACKEND_IMPLEMENTATION.md`, `.github/context/XPBRO_MASTER_CONTEXT.md`, or other relevant `.github` documentation whenever the change affects their scope.
 - Keep documented routes, response contracts, repository capabilities, implemented features, and not-implemented features consistent with the codebase.
 - All repository documentation, Copilot instructions, code comments, and other project-maintenance text must be written in English; do not add Romanian text to project files.
+
+## API Route Conventions
+- Use the `/api` prefix for all API routes; for example, use `/api/games/...` rather than omitting the prefix.

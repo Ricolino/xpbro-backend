@@ -204,4 +204,126 @@ public sealed class GamesRepository(IConfiguration configuration) : IGamesReposi
 
         return (totalGamesCount, lastSyncAt);
     }
+
+    public async Task<List<OwnedGame>> GetOwnedGames(Guid userId)
+    {
+        List<OwnedGame> games = [];
+
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+        """
+        select
+            p.slug,
+            p.name,
+            p.platform_type,
+            g.external_game_id,
+            g.name
+        from xpbro.user_games ug
+        inner join xpbro.games g on g.id = ug.game_id
+        inner join xpbro.platforms p on p.id = g.platform_id
+        where ug.user_id = @userId
+        order by p.slug, g.external_game_id
+        """;
+
+        command.Parameters.AddWithValue("userId", userId);
+
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            games.Add(new OwnedGame
+            {
+                PlatformId = reader.GetString(0),
+                PlatformName = reader.GetString(1),
+                PlatformType = reader.GetString(2),
+                GameId = reader.GetString(3),
+                Name = reader.GetString(4)
+            });
+        }
+
+        return games;
+    }
+
+    public async Task<IReadOnlyDictionary<string, CollectionRanking>> GetCollectionRankings(Guid userId)
+    {
+        Dictionary<string, CollectionRanking> rankings = new(StringComparer.Ordinal);
+
+        await using var connection = CreateConnection();
+
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+        """
+        with user_counts as
+        (
+            select
+                ug.user_id,
+                count(*)::int as total_count,
+                count(*) filter (where p.platform_type = 'board')::int as board_count,
+                count(*) filter (where p.platform_type = 'digital')::int as digital_count
+            from xpbro.user_games ug
+            inner join xpbro.games g on g.id = ug.game_id
+            inner join xpbro.platforms p on p.id = g.platform_id
+            group by ug.user_id
+        ), current_user_counts as
+        (
+            select
+                coalesce(total_count, 0)::int as total_count,
+                coalesce(board_count, 0)::int as board_count,
+                coalesce(digital_count, 0)::int as digital_count
+            from user_counts
+            where user_id = @userId
+        ), categories as
+        (
+            select 'total'::text as category, coalesce((select total_count from current_user_counts), 0)::int as collection_count
+            union all
+            select 'board', coalesce((select board_count from current_user_counts), 0)::int
+            union all
+            select 'digital', coalesce((select digital_count from current_user_counts), 0)::int
+        )
+        select
+            c.category,
+            case when c.collection_count = 0 then null else
+                1 + (
+                    select count(*)
+                    from user_counts uc
+                    where case c.category
+                        when 'total' then uc.total_count
+                        when 'board' then uc.board_count
+                        else uc.digital_count
+                    end > c.collection_count
+                )::int
+            end as rank,
+            (
+                select count(*)
+                from user_counts uc
+                where case c.category
+                    when 'total' then uc.total_count
+                    when 'board' then uc.board_count
+                    else uc.digital_count
+                end > 0
+            )::int as participant_count
+        from categories c
+        """;
+
+        command.Parameters.AddWithValue("userId", userId);
+
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            rankings[reader.GetString(0)] = new CollectionRanking
+            {
+                Rank = reader.IsDBNull(1) ? null : reader.GetInt32(1),
+                ParticipantCount = reader.GetInt32(2)
+            };
+        }
+
+        return rankings;
+    }
 }

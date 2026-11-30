@@ -347,9 +347,33 @@ CREATE TABLE IF NOT EXISTS xpbro.platforms (
             'oauth2',
             'api_key',
             'manual'
-        ))
+        )),
+
+    platform_type VARCHAR(20) NOT NULL DEFAULT 'digital',
+
+    CONSTRAINT platforms_platform_type_check
+        CHECK (platform_type IN ('board', 'digital'))
 );
 
+ALTER TABLE xpbro.platforms
+    ADD COLUMN IF NOT EXISTS platform_type VARCHAR(20) NOT NULL DEFAULT 'digital';
+
+DO
+$$
+BEGIN
+    IF NOT EXISTS
+    (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'platforms_platform_type_check'
+          AND conrelid = 'xpbro.platforms'::regclass
+    ) THEN
+        ALTER TABLE xpbro.platforms
+            ADD CONSTRAINT platforms_platform_type_check
+            CHECK (platform_type IN ('board', 'digital'));
+    END IF;
+END;
+$$;
 
 -- =====================================================
 -- 2. USER_PLATFORMS
@@ -515,7 +539,7 @@ CREATE TABLE IF NOT EXISTS xpbro.platform_sync_logs (
             'stats',
             'achievements',
             'profile'
-        )),
+        }),
 
     CONSTRAINT platform_sync_logs_non_negative_check
         CHECK (
@@ -596,15 +620,20 @@ CREATE INDEX IF NOT EXISTS idx_platform_sync_logs_latest
 -- 7. INITIAL PLATFORMS
 -- =====================================================
 
-INSERT INTO xpbro.platforms (name, slug, auth_type)
+INSERT INTO xpbro.platforms (name, slug, platform_type, auth_type)
 VALUES
-    ('Steam', 'steam', 'openid'),
-    ('Epic Games', 'epic', 'public'),
-    ('Board Game Arena', 'bga', 'manual'),
-    ('BoardGameGeek', 'bgg', 'public')
+    ('Steam', 'steam', 'digital', 'openid'),
+    ('Epic Games', 'epic', 'digital', 'public'),
+    ('Board Game Arena', 'bga', 'board', 'manual'),
+    ('BoardGameGeek', 'bgg', 'board', 'public')
 ON CONFLICT (slug) DO NOTHING;
 
-
+UPDATE xpbro.platforms
+SET platform_type = CASE
+    WHEN slug IN ('bga', 'bgg') THEN 'board'
+    ELSE 'digital'
+END
+WHERE slug IN ('steam', 'epic', 'bga', 'bgg');
 
 
 

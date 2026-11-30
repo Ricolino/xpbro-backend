@@ -26,7 +26,9 @@ using XpBro.Api.Seeders;
 
 //TODO: Add Email service for email notifications, verify email etc
 
-//TODO: 
+//TODO: Add job for collection rankings (azure functions maybe?)
+
+//TODO: Do somehow to confirm steam id
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 

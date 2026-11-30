@@ -20,7 +20,7 @@ This document summarizes the PostgreSQL/Supabase setup in `XpBro.SupabaseRepo/Su
 
 ### Gaming and external platforms
 
-- `xpbro.platforms`: UUID platform catalog with unique slug, supported authentication type, active flag, and creation timestamp.
+- `xpbro.platforms`: UUID platform catalog with unique slug, constrained `platform_type` (`board` or `digital`), supported authentication type, active flag, and creation timestamp.
 - `xpbro.user_platforms`: user/platform links with external IDs/usernames, optional external tokens, active flag, and timestamps.
 - `xpbro.games`: platform-linked catalog entries with unique `(platform_id, external_game_id)`, name, image URL, JSONB metadata, and timestamps.
 - `xpbro.user_games`: user/game collection links with playtime, status, favorite flag, and timestamps; `(user_id, game_id)` is unique.
@@ -31,7 +31,7 @@ This document summarizes the PostgreSQL/Supabase setup in `XpBro.SupabaseRepo/Su
 
 Users are the parent of roles through `user_roles`, refresh tokens, verification/reset tokens, sessions, audit records, connected platforms, and user-game collections. Platforms are referenced by connected user platforms and games. Games are referenced by user collections and statistics. The setup script defines cascade, restrict, and set-null behavior on the foreign keys and creates indexes for common user, token, platform, game, statistics, and synchronization lookups.
 
-The script also creates an `updated_at` trigger for `xpbro.users` and inserts default platform records including BoardGameGeek. Check the setup script for the authoritative column definitions, constraints, indexes, and seed values.
+The script also creates an `updated_at` trigger for `xpbro.users` and inserts default platform records with classifications: Steam and Epic Games are digital, while Board Game Arena and BoardGameGeek are board platforms. Check the setup script for the authoritative column definitions, constraints, indexes, and seed values.
 
 ## API Usage in This Repository
 
@@ -40,6 +40,6 @@ The current API directly uses:
 - `users`, `roles`, and `user_roles` for registration, authentication, RBAC, administration, and profile management.
 - `refresh_tokens` and `user_sessions` for login, refresh rotation, logout, and session management.
 - `platforms` and `user_platforms` for the authenticated BGG username/profile and connection test.
-- `games` only through an incomplete repository insert method; no game controller or complete CRUD flow exists.
+- `games` through Steam synchronization and the authenticated `GET /api/games/collection` endpoint, which reads user-owned games from `user_games`, groups them by platform, and calculates aggregate collection rankings.
 
-The API currently has no endpoint flow for email verification, password reset, audit logs, user-game collections, game statistics, or platform synchronization. The schema documents those tables because they are present in the setup script, not because the API implements them.
+The API currently has no endpoint flow for email verification, password reset, audit logs, or game statistics. The schema documents those tables because they are present in the setup script, not because the API implements them.

@@ -82,6 +82,41 @@ Steam profile responses include `steamId`, `configured`, `connected`, `gamesCoun
 
 For Steam responses, `gamesCount` is the current count reported by Steam, while `importedGamesCount` is the total number of that user's Steam games currently present in XPBRO. It is not limited to games newly inserted by the latest synchronization.
 
+# Games Controller
+
+Route: `/api/games`; all routes require `[Authorize]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/collection` | Returns the authenticated user's owned games grouped by stable platform slug, including each platform's `platformType` (`board` or `digital`), together with aggregate total, board, and digital collection rankings. |
+
+The collection response has the following shape:
+
+```json
+{
+  "platforms": [
+	{
+	  "platformId": "steam",
+	  "platformName": "Steam",
+	  "platformType": "digital",
+	  "games": [
+		{
+		  "id": "123456",
+		  "name": "Example Game"
+		}
+	  ]
+	}
+  ],
+  "rankings": {
+	"total": { "rank": 18, "participantCount": 284 },
+	"board": { "rank": 4, "participantCount": 61 },
+	"digital": { "rank": 22, "participantCount": 239 }
+  }
+}
+```
+
+The endpoint derives the user from the bearer-token identity and does not accept a user ID. Empty collections return an empty `platforms` array. Ranking participant counts include only users with at least one entry in the relevant category; `rank` is `null` for a category in which the current user has no entries. Ranking values are aggregates and do not expose other users' identities or collections.
+
 ## Common Status Codes
 
 Controller code uses 200 OK, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, and 404 Not Found as applicable. No controller currently documents or guarantees 201 Created, 409 Conflict, or a custom 500 response.
