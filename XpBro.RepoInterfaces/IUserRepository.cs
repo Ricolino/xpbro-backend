@@ -18,4 +18,5 @@ public interface IUserRepository
 
 
     Task<bool> AnyAdminsExist();
+    Task SetLastReadNewsId(Guid id, long? newsId);
 }

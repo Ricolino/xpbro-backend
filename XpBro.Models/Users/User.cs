@@ -17,4 +17,6 @@ public sealed class User
     public bool EmailConfirmed { get; set; }
 
     public bool IsActive { get; set; }
+
+    public long? LastReadNewsId { get; set; }
 }

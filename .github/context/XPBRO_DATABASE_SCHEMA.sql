@@ -28,6 +28,7 @@ create table if not exists xpbro.users
     last_name varchar(100) not null,
     email_confirmed boolean not null default false,
     is_active boolean not null default true,
+    last_read_news_id bigint,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -118,6 +119,26 @@ create index if not exists ix_password_reset_token on xpbro.password_reset_token
 create index if not exists ix_password_reset_user on xpbro.password_reset_tokens(user_id);
 create index if not exists ix_sessions_user on xpbro.user_sessions(user_id);
 create index if not exists ix_audit_user on xpbro.audit_logs(user_id);
+
+create table if not exists xpbro.news_posts
+(
+    id bigint generated always as identity primary key,
+    slug varchar(200) not null unique,
+    title varchar(300) not null,
+    excerpt varchar(1000) not null,
+    body_html text not null,
+    cover_image_url varchar(1000),
+    type varchar(30) not null check (type in ('announcement', 'release', 'maintenance')),
+    is_pinned boolean not null default false,
+    is_published boolean not null default false,
+    published_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    constraint news_posts_published_at_check check (not is_published or published_at is not null)
+);
+
+create index if not exists ix_news_posts_public_order
+    on xpbro.news_posts (is_published, is_pinned desc, published_at desc, id desc);
 
 insert into xpbro.roles(name, description)
 values

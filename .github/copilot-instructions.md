@@ -8,3 +8,9 @@
 
 ## API Route Conventions
 - Use the `/api` prefix for all API routes; for example, use `/api/games/...` rather than omitting the prefix.
+
+## Database Access
+- Do not use Entity Framework or any ORM; database access must use the existing Npgsql parameterized ADO.NET repository pattern.
+
+## Database Management
+- Never use migration files or migration tooling; all database changes must be delivered as idempotent SQL in the authoritative Supabase-Initial-Setup script for manual execution.

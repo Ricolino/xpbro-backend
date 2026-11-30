@@ -1,9 +1,12 @@
 ﻿using XpBro.Api.Seeders;
 using XpBro.Api.Services;
+using XpBro.Api.News;
+using XpBro.Api.Options;
 using XpBro.RepoInterfaces;
 using XpBro.SupabaseRepo.Games;
 using XpBro.SupabaseRepo.Platforms;
 using XpBro.SupabaseRepo.Repos;
+using XpBro.SupabaseRepo.News;
 
 namespace XpBro.Api;
 
@@ -11,7 +14,7 @@ public static class DependencyInjectionConfig
 
 {
 
-    public static IServiceCollection AddProjectServices(this IServiceCollection services)
+    public static IServiceCollection AddProjectServices(this IServiceCollection services, IConfiguration configuration)
     {
         //
         // SERVICES
@@ -21,6 +24,7 @@ public static class DependencyInjectionConfig
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.Configure<NewsOptions>(configuration.GetSection(NewsOptions.SectionName));
 
         //
         // REPOSITORIES
@@ -31,6 +35,8 @@ public static class DependencyInjectionConfig
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<IGamesRepository, GamesRepository>();
         services.AddScoped<IPlatformsRepository, PlatformsRepository>();
+        services.AddScoped<INewsRepository, NewsRepository>();
+        services.AddScoped<INewsService, NewsService>();
 
         //
         // ADMIN SEEDER

@@ -32,7 +32,8 @@ public sealed class UserRepository(IConfiguration configuration) : IUserReposito
             first_name,
             last_name,
             email_confirmed,
-            is_active
+            is_active,
+            last_read_news_id
         from xpbro.users
         where id = @id
         """;
@@ -67,7 +68,8 @@ public sealed class UserRepository(IConfiguration configuration) : IUserReposito
             first_name,
             last_name,
             email_confirmed,
-            is_active
+            is_active,
+            last_read_news_id
         from xpbro.users
         where email = @email
         """;
@@ -104,7 +106,8 @@ public sealed class UserRepository(IConfiguration configuration) : IUserReposito
             first_name,
             last_name,
             email_confirmed,
-            is_active
+            is_active,
+            last_read_news_id
         from xpbro.users
         order by email
         """;
@@ -353,8 +356,21 @@ public sealed class UserRepository(IConfiguration configuration) : IUserReposito
 
             EmailConfirmed = reader.GetBoolean(6),
 
-            IsActive = reader.GetBoolean(7)
+            IsActive = reader.GetBoolean(7),
+
+            LastReadNewsId = reader.IsDBNull(8) ? null : reader.GetInt64(8)
         };
+    }
+
+    public async Task SetLastReadNewsId(Guid id, long? newsId)
+    {
+        await using NpgsqlConnection connection = CreateConnection();
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = "update xpbro.users set last_read_news_id = @newsId where id = @id";
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("newsId", (object?)newsId ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync();
     }
 
     public async Task Delete(Guid id)

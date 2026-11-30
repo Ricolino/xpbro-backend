@@ -117,9 +117,33 @@ The collection response has the following shape:
 
 The endpoint derives the user from the bearer-token identity and does not accept a user ID. Empty collections return an empty `platforms` array. Ranking participant counts include only users with at least one entry in the relevant category; `rank` is `null` for a category in which the current user has no entries. Ranking values are aggregates and do not expose other users' identities or collections.
 
+## News Controller
+
+Route: `/api/news`.
+
+| Method | Route | Authentication | Behavior |
+|---|---|---|---|
+| GET | `/` | Anonymous | Returns published news using cursor pagination ordered by publication time and ID descending. |
+| GET | `/{slug}` | Anonymous | Returns one published news post by unique slug. |
+| GET | `/unread-count` | `[Authorize]` | Returns `{ "count": number }`. A null `LastReadNewsId` deliberately returns zero. |
+| POST | `/mark-all-read` | `[Authorize]` | Sets the current user's `LastReadNewsId` to the latest published news ID. |
+
+The list response is `{ "items": [...], "nextCursor": "..." }`. The cursor is opaque to clients and avoids SQL `OFFSET` pagination.
+
+## Admin News Controller
+
+Route: `/api/admin/news`; all routes require `[Authorize(Roles = "Admin")]`.
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/` | Creates an unpublished news post. |
+| PUT | `/{id}` | Updates a news post. |
+| DELETE | `/{id}` | Deletes a news post. |
+| POST | `/{id}/publish` | Publishes a news post with the current UTC timestamp. |
+
 ## Common Status Codes
 
-Controller code uses 200 OK, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, and 404 Not Found as applicable. No controller currently documents or guarantees 201 Created, 409 Conflict, or a custom 500 response.
+Controller code uses 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, and 404 Not Found as applicable. No controller currently documents or guarantees 409 Conflict or a custom 500 response.
 
 ## Database-Only Features
 
