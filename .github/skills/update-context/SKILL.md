@@ -1,3 +1,8 @@
+---
+name: update-context
+description: update-context
+disable-model-invocation: true
+---
 mode: agent
 description: Analyze the entire Visual Studio solution, including all projects, folders, classes, interfaces, services, dependencies, and configurations.
 
